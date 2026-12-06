@@ -1,0 +1,1268 @@
+import {
+  MAX_STREAK_STACKS,
+  PRESTIGE_UNLOCK_FLOOR,
+  SKILLS,
+  TICK_SECONDS,
+} from './data';
+import { generateItem, processDroppedItem } from './loot';
+import {
+  computeHeroStats,
+  computeParagonYield,
+  getEquippedUniqueEffects,
+  getRiftModMultipliers,
+  getStreakDropQtyBonus,
+  monsterDamageForFloor,
+  monsterHpForFloor,
+  xpRequiredForLevel,
+} from './stats';
+import {
+  AoETelegraph,
+  CombatLogEntry,
+  DungeonFloor,
+  DungeonProp,
+  EnemyEntity,
+  EnemyKind,
+  GameState,
+  GroundLoot,
+  HeroClassId,
+  HeroEntity,
+  OfflineReport,
+  ParagonNodeId,
+  ProjectileEntity,
+  SkillId,
+  SkillVfx,
+} from './types';
+
+let entitySeq = 1;
+function nextEntityId(prefix: string): string {
+  return `${prefix}_${(entitySeq++).toString(36)}`;
+}
+
+export interface SimWorld {
+  hero: HeroEntity;
+  enemies: EnemyEntity[];
+  projectiles: ProjectileEntity[];
+  telegraphs: AoETelegraph[];
+  groundLoot: GroundLoot[];
+  vfx: SkillVfx[];
+  floorData: DungeonFloor;
+  floorXpAcc: number;
+  floorSalvageAcc: number;
+  floorRiftShardsAcc: number;
+  floorItemsAcc: number;
+}
+
+export function createDefaultParagonRanks(): Record<ParagonNodeId, number> {
+  return {
+    extra_skill_slot: 0,
+    filter_logic_gate: 0,
+    global_damage: 0,
+    global_ehp: 0,
+    global_mf: 0,
+    clear_speed: 0,
+    starting_shards: 0,
+    unlock_arcanist: 0,
+    unlock_shadowblade: 0,
+  };
+}
+
+export function createInitialGameState(): GameState {
+  const starterWeapon = generateItem(1, 0, { forcedRarity: 'magic', forcedSlot: 'weapon' });
+  const starterChest = generateItem(1, 0, { forcedRarity: 'common', forcedSlot: 'chest' });
+
+  return {
+    tick: 0,
+    season: 1,
+    heroClass: 'vanguard',
+    level: 1,
+    xp: 0,
+    xpToNext: xpRequiredForLevel(1),
+    floor: 1,
+    maxFloorThisSeason: 1,
+    highestFloorEver: 1,
+    streak: 0,
+    salvageShards: 15,
+    riftShards: 25,
+    paragonPoints: 0,
+    totalParagonEarned: 0,
+    paragonRanks: createDefaultParagonRanks(),
+    equipment: {
+      weapon: starterWeapon,
+      helm: null,
+      chest: starterChest,
+      gloves: null,
+      boots: null,
+      ring: null,
+    },
+    inventory: [],
+    heirloomItem: null,
+    gambits: [
+      {
+        id: 'gambit_1',
+        enabled: true,
+        skillId: 'health_potion',
+        conditionId: 'hp_below_40',
+        lastTriggeredTick: -999,
+      },
+      {
+        id: 'gambit_2',
+        enabled: true,
+        skillId: 'whirlwind',
+        conditionId: 'enemies_melee_3',
+        lastTriggeredTick: -999,
+      },
+      {
+        id: 'gambit_3',
+        enabled: true,
+        skillId: 'dash',
+        conditionId: 'boss_telegraph_or_ooc_2s',
+        lastTriggeredTick: -999,
+      },
+    ],
+    lootFilter: {
+      tier1Unlocked: false,
+      tier2Unlocked: false,
+      tier3Unlocked: false,
+      autoSalvageRarities: {
+        common: true,
+        magic: false,
+        rare: false,
+        epic: false,
+      },
+      tier2Rules: [
+        {
+          id: 'rule_1',
+          minRarity: 'rare',
+          stat1: 'attackSpeed',
+          minVal1: 12,
+          useSecondStat: true,
+          stat2: 'critChance',
+          minVal2: 5,
+        },
+      ],
+      tier3AutoEquipEnabled: false,
+      weights: {
+        weaponDamage: 1.5,
+        attackSpeed: 2.2,
+        critChance: 3.0,
+        critMult: 1.2,
+        maxHp: 0.25,
+        armor: 0.4,
+        resistance: 1.8,
+        moveSpeed: 1.0,
+        magicFind: 0.6,
+        skillLevel: 18.0,
+      },
+    },
+    activeRiftMods: [],
+    certifiedClears: [],
+    log: [
+      {
+        id: 'log_init',
+        tick: 0,
+        kind: 'system',
+        message: 'Rift Architect initialized. Hero deployed to Floor 1.',
+      },
+    ],
+    ecoMode: false,
+    paused: false,
+    simSpeed: 1,
+    lastSavedAt: Date.now(),
+    totalKills: 0,
+    totalDeaths: 0,
+    totalItemsSalvaged: 0,
+  };
+}
+
+export function pushLog(state: GameState, kind: CombatLogEntry['kind'], message: string) {
+  state.log.unshift({
+    id: nextEntityId('log'),
+    tick: state.tick,
+    kind,
+    message,
+  });
+  if (state.log.length > 60) {
+    state.log.length = 60;
+  }
+}
+
+function dist(ax: number, az: number, bx: number, bz: number): number {
+  return Math.hypot(bx - ax, bz - az);
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function generateFloorLayout(floorNumber: number, packSizeMult: number): DungeonFloor {
+  const width = 22;
+  const height = 22;
+  const props: DungeonProp[] = [];
+  // Deterministic pillars arranged in tabletop diorama symmetry
+  const seed = floorNumber * 2654435761;
+  const offsets = [
+    [-5, -5],
+    [5, -5],
+    [-5, 5],
+    [5, 5],
+    [0, (seed % 3) - 1],
+  ];
+  for (const [px, pz] of offsets) {
+    props.push({ x: px, z: pz, kind: 'pillar' });
+  }
+
+  const baseQuota = 14 + Math.min(18, Math.floor(floorNumber * 0.6));
+  const killQuota = Math.round(baseQuota * packSizeMult);
+
+  return {
+    floorNumber,
+    width,
+    height,
+    portalPos: { x: 0, z: -8.5 },
+    props,
+    killQuota,
+    kills: 0,
+    bossSpawned: false,
+    bossDefeated: false,
+    startTick: 0,
+    deathsOnFloor: 0,
+  };
+}
+
+function spawnPack(
+  state: GameState,
+  world: SimWorld,
+  centerX: number,
+  centerZ: number,
+  count: number,
+  rng: () => number
+) {
+  const mods = getRiftModMultipliers(state.activeRiftMods);
+  const baseHp = monsterHpForFloor(state.floor) * mods.enemyHpMult;
+  const baseDmg = monsterDamageForFloor(state.floor) * mods.enemyDamageMult;
+
+  const packCount = Math.max(2, Math.round(count * mods.packSizeMult));
+  for (let i = 0; i < packCount; i++) {
+    const angle = (Math.PI * 2 * i) / packCount + rng() * 0.5;
+    const radius = 0.9 + rng() * 2.1;
+    const x = clamp(centerX + Math.cos(angle) * radius, -9.2, 9.2);
+    const z = clamp(centerZ + Math.sin(angle) * radius, -9.2, 9.2);
+
+    const roll = rng();
+    let kind: EnemyKind = 'melee';
+    if (i === 0 && rng() < 0.25) kind = 'elite';
+    else if (roll < 0.3) kind = 'ranged';
+
+    const hpMult = kind === 'elite' ? 2.4 : kind === 'ranged' ? 0.78 : 1.0;
+    const dmgMult = kind === 'elite' ? 1.45 : kind === 'ranged' ? 0.95 : 1.0;
+
+    world.enemies.push({
+      id: nextEntityId('mob'),
+      kind,
+      name:
+        kind === 'elite'
+          ? `Rift Champion`
+          : kind === 'ranged'
+            ? `Void Acolyte`
+            : `Crypt Stalker`,
+      x,
+      z,
+      prevX: x,
+      prevZ: z,
+      facing: 0,
+      hp: Math.round(baseHp * hpMult),
+      maxHp: Math.round(baseHp * hpMult),
+      damage: Math.max(2, Math.round(baseDmg * dmgMult)),
+      moveSpeed: (kind === 'ranged' ? 2.5 : kind === 'elite' ? 3.0 : 3.2) * mods.enemySpeedMult,
+      attackRange: kind === 'ranged' ? 6.5 : 1.45,
+      attackCooldown: Math.floor(rng() * 8),
+      attackInterval: Math.max(5, Math.round((kind === 'ranged' ? 17 : 12) / mods.enemySpeedMult)),
+      radius: kind === 'elite' ? 0.65 : 0.45,
+      lastHitTick: -999,
+      poisonDps: 0,
+      poisonTicks: 0,
+      chillTicks: 0,
+      telegraphCooldown: 35,
+    });
+  }
+}
+
+function spawnFloorBoss(state: GameState, world: SimWorld) {
+  const mods = getRiftModMultipliers(state.activeRiftMods);
+  const baseHp = monsterHpForFloor(state.floor) * mods.enemyHpMult;
+  const baseDmg = monsterDamageForFloor(state.floor) * mods.enemyDamageMult;
+  const bossNames = [
+    'Archon of the Rift',
+    'Obsidian Warden',
+    'Hollow Sovereign',
+    'Dread Sculptor',
+    'Gilded Behemoth',
+  ];
+  const name = `${bossNames[state.floor % bossNames.length]} (F${state.floor})`;
+
+  const boss: EnemyEntity = {
+    id: nextEntityId('boss'),
+    kind: 'boss',
+    name,
+    x: 0,
+    z: -6.2,
+    prevX: 0,
+    prevZ: -6.2,
+    facing: 0,
+    hp: Math.round(baseHp * 5.8),
+    maxHp: Math.round(baseHp * 5.8),
+    damage: Math.max(4, Math.round(baseDmg * 1.95)),
+    moveSpeed: 2.75 * mods.enemySpeedMult,
+    attackRange: 2.0,
+    attackCooldown: 10,
+    attackInterval: Math.max(7, Math.round(14 / mods.enemySpeedMult)),
+    radius: 0.95,
+    lastHitTick: -999,
+    poisonDps: 0,
+    poisonTicks: 0,
+    chillTicks: 0,
+    telegraphCooldown: 26,
+  };
+
+  world.enemies.push(boss);
+  world.floorData.bossSpawned = true;
+  pushLog(state, 'boss', `Floor ${state.floor} Boss awakened: ${name}!`);
+}
+
+export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
+  const stats = computeHeroStats(state);
+  const mods = getRiftModMultipliers(state.activeRiftMods);
+  const floorData = generateFloorLayout(state.floor, mods.packSizeMult);
+  floorData.startTick = state.tick;
+
+  const hero: HeroEntity = {
+    x: 0,
+    z: 8.2,
+    prevX: 0,
+    prevZ: 8.2,
+    facing: Math.PI,
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    barrier: 0,
+    attackCooldown: 0,
+    skillCooldowns: {
+      health_potion: 0,
+      whirlwind: 0,
+      dash: 0,
+      frost_nova: 0,
+      chain_lightning: 0,
+      battle_cry: 0,
+      execute: 0,
+    },
+    uniqueIcds: {},
+    buffs: {
+      battleCryTicks: 0,
+      hasteTicks: 0,
+      invulnTicks: 0,
+    },
+    outOfCombatTicks: 0,
+    lastHitTick: -999,
+    lastAttackTick: -999,
+    lastDashTick: -999,
+    isMoving: false,
+    targetEnemyId: null,
+  };
+
+  const world: SimWorld = {
+    hero,
+    enemies: [],
+    projectiles: [],
+    telegraphs: [],
+    groundLoot: [],
+    vfx: [],
+    floorData,
+    floorXpAcc: 0,
+    floorSalvageAcc: 0,
+    floorRiftShardsAcc: 0,
+    floorItemsAcc: 0,
+  };
+
+  // Spawn initial 3 enemy packs across the tabletop diorama
+  spawnPack(state, world, -4.5, 2.5, 4, rng);
+  spawnPack(state, world, 4.8, -0.5, 5, rng);
+  spawnPack(state, world, -2.0, -4.5, 4, rng);
+
+  return world;
+}
+
+function resetFloorOnRespawn(state: GameState, world: SimWorld, rng: () => number) {
+  const fresh = createSimWorld(state, rng);
+  fresh.floorData.deathsOnFloor = world.floorData.deathsOnFloor + 1;
+  Object.assign(world, fresh);
+}
+
+function addXp(state: GameState, world: SimWorld, amount: number) {
+  state.xp += amount;
+  world.floorXpAcc += amount;
+  while (state.xp >= state.xpToNext) {
+    state.xp -= state.xpToNext;
+    state.level += 1;
+    state.xpToNext = xpRequiredForLevel(state.level);
+    const stats = computeHeroStats(state, world.hero.buffs);
+    world.hero.maxHp = stats.maxHp;
+    world.hero.hp = stats.maxHp;
+    pushLog(state, 'level', `Reached Level ${state.level}!`);
+  }
+}
+
+function applyDamageToHero(
+  state: GameState,
+  world: SimWorld,
+  rawDamage: number,
+  rng: () => number
+) {
+  const hero = world.hero;
+  if (hero.buffs.invulnTicks > 0) return;
+
+  const stats = computeHeroStats(state, hero.buffs);
+  const mitigated = Math.max(
+    1,
+    rawDamage * (1 - stats.armorDR) * (1 - stats.resistance / 100)
+  );
+
+  let remaining = mitigated;
+  if (hero.barrier > 0) {
+    const absorbed = Math.min(hero.barrier, remaining);
+    hero.barrier -= absorbed;
+    remaining -= absorbed;
+  }
+
+  hero.hp -= remaining;
+  hero.lastHitTick = state.tick;
+  hero.outOfCombatTicks = 0;
+
+  // Unique: Aegis of the Architect
+  const uniques = getEquippedUniqueEffects(state.equipment);
+  if (
+    uniques.has('low_hp_barrier') &&
+    hero.hp > 0 &&
+    hero.hp / stats.maxHp < 0.5 &&
+    (hero.uniqueIcds.low_hp_barrier ?? 0) <= 0
+  ) {
+    hero.barrier = Math.round(stats.maxHp * 0.3);
+    hero.uniqueIcds.low_hp_barrier = 100; // 10s ICD
+  }
+
+  if (hero.hp <= 0) {
+    state.totalDeaths += 1;
+    const lostStreak = state.streak;
+    const lostMods = state.activeRiftMods.length;
+    state.streak = 0;
+    state.activeRiftMods = [];
+    state.certifiedClears = []; // Death invalidates certified deathless rate
+    pushLog(
+      state,
+      'death',
+      `Hero defeated on Floor ${state.floor}! Streak (${lostStreak * 5}%) & ${lostMods} Rift Mod(s) cleared.`
+    );
+    resetFloorOnRespawn(state, world, rng);
+  }
+}
+
+function spawnLootFromEnemy(
+  state: GameState,
+  world: SimWorld,
+  enemy: EnemyEntity,
+  rng: () => number
+) {
+  const stats = computeHeroStats(state, world.hero.buffs);
+  const mods = getRiftModMultipliers(state.activeRiftMods);
+  const streakQty = getStreakDropQtyBonus(state.streak);
+  const mfRankShardMult = 1 + (state.paragonRanks.global_mf ?? 0) * 0.15;
+
+  // XP
+  const baseXp =
+    enemy.kind === 'boss' ? 85 : enemy.kind === 'elite' ? 28 : 10;
+  const xpGain = Math.round(baseXp * Math.pow(1.12, state.floor - 1) * mods.xpMult);
+  addXp(state, world, xpGain);
+
+  // Rift Shards
+  const shardChance = enemy.kind === 'boss' ? 1.0 : enemy.kind === 'elite' ? 0.6 : 0.12;
+  if (rng() < shardChance) {
+    const baseShards =
+      enemy.kind === 'boss'
+        ? 12 + Math.floor(state.floor * 0.6)
+        : enemy.kind === 'elite'
+          ? 3 + Math.floor(state.floor * 0.15)
+          : 1;
+    const gain = Math.max(1, Math.round(baseShards * mods.shardDropMult * mfRankShardMult));
+    state.riftShards += gain;
+    world.floorRiftShardsAcc += gain;
+  }
+
+  // Item drops (quantity scaled by Streak + Rift Mod dropQtyBonus)
+  const baseDropChance =
+    enemy.kind === 'boss' ? 2.2 : enemy.kind === 'elite' ? 0.65 : 0.16;
+  const totalDropExpectation = baseDropChance * (1 + streakQty + mods.dropQtyBonus);
+  let dropCount = Math.floor(totalDropExpectation);
+  if (rng() < totalDropExpectation - dropCount) dropCount += 1;
+
+  for (let i = 0; i < dropCount; i++) {
+    const item = generateItem(state.floor, stats.magicFind, {
+      uniqueWeightMult: mods.uniqueWeightMult,
+      isBoss: enemy.kind === 'boss',
+      rng,
+    });
+    const angle = rng() * Math.PI * 2;
+    const r = 0.4 + rng() * 1.0;
+    world.groundLoot.push({
+      id: nextEntityId('drop'),
+      x: clamp(enemy.x + Math.cos(angle) * r, -9.5, 9.5),
+      z: clamp(enemy.z + Math.sin(angle) * r, -9.5, 9.5),
+      rarity: item.rarity,
+      item,
+      spawnTick: state.tick,
+      collected: false,
+    });
+  }
+}
+
+function dealDamageToEnemy(
+  state: GameState,
+  world: SimWorld,
+  enemy: EnemyEntity,
+  skillMultiplier: number,
+  rng: () => number,
+  allowUniqueProcs = true
+) {
+  if (enemy.hp <= 0) return;
+  const stats = computeHeroStats(state, world.hero.buffs);
+  const skillScale = 1 + stats.skillLevelBonus * 0.1;
+  const isCrit = rng() < stats.critChance;
+  const dmg = stats.weaponDamage * skillMultiplier * skillScale * (isCrit ? stats.critMult : 1);
+
+  enemy.hp -= dmg;
+  enemy.lastHitTick = state.tick;
+
+  const uniques = getEquippedUniqueEffects(state.equipment);
+
+  // Unique: Viperfang Grips
+  if (allowUniqueProcs && uniques.has('venom_strikes')) {
+    enemy.poisonDps = Math.max(enemy.poisonDps, stats.baseDps * 0.35);
+    enemy.poisonTicks = 30;
+  }
+
+  // Unique: Glacierheart Band (Crits trigger Frost Nova, 2s ICD)
+  if (
+    allowUniqueProcs &&
+    isCrit &&
+    uniques.has('crit_frost_nova') &&
+    (world.hero.uniqueIcds.crit_frost_nova ?? 0) <= 0
+  ) {
+    world.hero.uniqueIcds.crit_frost_nova = 20;
+    triggerFrostNova(state, world, enemy.x, enemy.z, rng, false);
+  }
+
+  if (enemy.hp <= 0) {
+    handleEnemyDeath(state, world, enemy, rng);
+  }
+}
+
+function handleEnemyDeath(
+  state: GameState,
+  world: SimWorld,
+  enemy: EnemyEntity,
+  rng: () => number
+) {
+  state.totalKills += 1;
+  world.floorData.kills += 1;
+
+  // Unique: Crown of Endless Rifts
+  const uniques = getEquippedUniqueEffects(state.equipment);
+  if (uniques.has('kill_heal_mf')) {
+    world.hero.hp = Math.min(world.hero.maxHp, world.hero.hp + world.hero.maxHp * 0.03);
+  }
+
+  spawnLootFromEnemy(state, world, enemy, rng);
+
+  if (enemy.kind === 'boss') {
+    world.floorData.bossDefeated = true;
+    pushLog(state, 'boss', `${enemy.name} slain! Portal to Floor ${state.floor + 1} opened.`);
+  }
+}
+
+function triggerFrostNova(
+  state: GameState,
+  world: SimWorld,
+  cx: number,
+  cz: number,
+  rng: () => number,
+  allowProcs: boolean
+) {
+  const radius = 4.2;
+  world.vfx.push({
+    id: nextEntityId('vfx'),
+    kind: 'frost_nova',
+    x: cx,
+    z: cz,
+    radius,
+    ttlTicks: 6,
+    maxTicks: 6,
+  });
+  for (const e of world.enemies) {
+    if (e.hp <= 0) continue;
+    if (dist(cx, cz, e.x, e.z) <= radius + e.radius) {
+      e.chillTicks = 30;
+      dealDamageToEnemy(state, world, e, 1.5, rng, allowProcs);
+    }
+  }
+}
+
+function triggerChainLightning(
+  state: GameState,
+  world: SimWorld,
+  rng: () => number,
+  allowProcs: boolean
+) {
+  const candidates = world.enemies
+    .filter((e) => e.hp > 0 && dist(world.hero.x, world.hero.z, e.x, e.z) <= 8.5)
+    .sort((a, b) => dist(world.hero.x, world.hero.z, a.x, a.z) - dist(world.hero.x, world.hero.z, b.x, b.z))
+    .slice(0, 5);
+
+  for (const e of candidates) {
+    world.vfx.push({
+      id: nextEntityId('vfx'),
+      kind: 'chain_lightning',
+      x: e.x,
+      z: e.z,
+      radius: 1.2,
+      ttlTicks: 4,
+      maxTicks: 4,
+    });
+    dealDamageToEnemy(state, world, e, 1.65, rng, allowProcs);
+  }
+}
+
+function evaluateCondition(
+  conditionId: string,
+  world: SimWorld,
+  nearestEnemy: EnemyEntity | null
+): boolean {
+  const hero = world.hero;
+  const hpRatio = hero.hp / Math.max(1, hero.maxHp);
+
+  switch (conditionId) {
+    case 'hp_below_40':
+      return hpRatio < 0.4;
+    case 'hp_below_65':
+      return hpRatio < 0.65;
+    case 'enemies_melee_3': {
+      let count = 0;
+      for (const e of world.enemies) {
+        if (e.hp > 0 && dist(hero.x, hero.z, e.x, e.z) <= 3.3 + e.radius) count++;
+      }
+      return count >= 3;
+    }
+    case 'enemies_melee_1': {
+      for (const e of world.enemies) {
+        if (e.hp > 0 && dist(hero.x, hero.z, e.x, e.z) <= 3.2 + e.radius) return true;
+      }
+      return false;
+    }
+    case 'boss_telegraph_or_ooc_2s': {
+      if (hero.outOfCombatTicks >= 20) return true;
+      for (const t of world.telegraphs) {
+        if (!t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.6) {
+          return true;
+        }
+      }
+      return false;
+    }
+    case 'boss_present':
+      return world.enemies.some((e) => e.hp > 0 && e.kind === 'boss');
+    case 'enemy_low_hp':
+      return (
+        nearestEnemy !== null &&
+        dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) <= 3.0 &&
+        nearestEnemy.hp / nearestEnemy.maxHp < 0.35
+      );
+    case 'in_combat':
+      return (
+        nearestEnemy !== null && dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) <= 8.5
+      );
+    case 'always':
+      return true;
+    default:
+      return false;
+  }
+}
+
+function executeSkill(
+  skillId: SkillId,
+  state: GameState,
+  world: SimWorld,
+  nearestEnemy: EnemyEntity | null,
+  rng: () => number
+): boolean {
+  const hero = world.hero;
+  if ((hero.skillCooldowns[skillId] ?? 0) > 0) return false;
+  const def = SKILLS[skillId];
+
+  switch (skillId) {
+    case 'health_potion': {
+      hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * 0.45);
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+    case 'whirlwind': {
+      const radius = 3.2;
+      world.vfx.push({
+        id: nextEntityId('vfx'),
+        kind: 'whirlwind',
+        x: hero.x,
+        z: hero.z,
+        radius,
+        ttlTicks: 5,
+        maxTicks: 5,
+      });
+      for (const e of world.enemies) {
+        if (e.hp > 0 && dist(hero.x, hero.z, e.x, e.z) <= radius + e.radius) {
+          dealDamageToEnemy(state, world, e, 1.85, rng, true);
+        }
+      }
+      // Unique: Tempest Cleaver
+      if (getEquippedUniqueEffects(state.equipment).has('whirlwind_lightning')) {
+        triggerChainLightning(state, world, rng, false);
+      }
+      hero.lastAttackTick = state.tick;
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+    case 'dash': {
+      // Dodge away from telegraph if standing in one; else dash toward target / portal
+      let dx = 0;
+      let dz = -1;
+      const danger = world.telegraphs.find(
+        (t) => !t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.6
+      );
+      if (danger) {
+        const vx = hero.x - danger.x;
+        const vz = hero.z - danger.z;
+        const len = Math.hypot(vx, vz) || 1;
+        dx = vx / len;
+        dz = vz / len;
+      } else if (nearestEnemy) {
+        const vx = nearestEnemy.x - hero.x;
+        const vz = nearestEnemy.z - hero.z;
+        const len = Math.hypot(vx, vz) || 1;
+        dx = vx / len;
+        dz = vz / len;
+      } else if (world.floorData.bossDefeated) {
+        const vx = world.floorData.portalPos.x - hero.x;
+        const vz = world.floorData.portalPos.z - hero.z;
+        const len = Math.hypot(vx, vz) || 1;
+        dx = vx / len;
+        dz = vz / len;
+      }
+
+      hero.x = clamp(hero.x + dx * 4.5, -9.4, 9.4);
+      hero.z = clamp(hero.z + dz * 4.5, -9.4, 9.4);
+      hero.facing = Math.atan2(dx, dz);
+      hero.buffs.invulnTicks = 6;
+      hero.lastDashTick = state.tick;
+      world.vfx.push({
+        id: nextEntityId('vfx'),
+        kind: 'dash',
+        x: hero.x,
+        z: hero.z,
+        radius: 1.4,
+        ttlTicks: 5,
+        maxTicks: 5,
+      });
+
+      // Unique: Chrono-Step Greaves
+      if (getEquippedUniqueEffects(state.equipment).has('dash_shockwave_haste')) {
+        hero.buffs.hasteTicks = 30;
+        for (const e of world.enemies) {
+          if (e.hp > 0 && dist(hero.x, hero.z, e.x, e.z) <= 3.0 + e.radius) {
+            dealDamageToEnemy(state, world, e, 1.35, rng, false);
+          }
+        }
+      }
+
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+    case 'frost_nova': {
+      triggerFrostNova(state, world, hero.x, hero.z, rng, true);
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+    case 'chain_lightning': {
+      if (!nearestEnemy || dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) > 8.5) {
+        return false;
+      }
+      triggerChainLightning(state, world, rng, true);
+      hero.lastAttackTick = state.tick;
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+    case 'battle_cry': {
+      hero.buffs.battleCryTicks = 60;
+      world.vfx.push({
+        id: nextEntityId('vfx'),
+        kind: 'battle_cry',
+        x: hero.x,
+        z: hero.z,
+        radius: 2.5,
+        ttlTicks: 6,
+        maxTicks: 6,
+      });
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+    case 'execute': {
+      if (!nearestEnemy || dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) > 3.0) {
+        return false;
+      }
+      const mult = nearestEnemy.hp / nearestEnemy.maxHp < 0.35 ? 5.0 : 3.2;
+      world.vfx.push({
+        id: nextEntityId('vfx'),
+        kind: 'execute',
+        x: nearestEnemy.x,
+        z: nearestEnemy.z,
+        radius: 1.5,
+        ttlTicks: 5,
+        maxTicks: 5,
+      });
+      dealDamageToEnemy(state, world, nearestEnemy, mult, rng, true);
+      hero.lastAttackTick = state.tick;
+      hero.skillCooldowns[skillId] = def.cooldownTicks;
+      return true;
+    }
+  }
+}
+
+function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
+  const durationTicks = Math.max(10, state.tick - world.floorData.startTick);
+  const durationSeconds = durationTicks * TICK_SECONDS;
+
+  // Collect any uncollected ground loot before leaving floor
+  for (const drop of world.groundLoot) {
+    if (!drop.collected) {
+      drop.collected = true;
+      const res = processDroppedItem(state, drop.item);
+      world.floorSalvageAcc += res.salvageGain;
+      world.floorItemsAcc += 1;
+    }
+  }
+
+  // Record certified clear if deathless on this floor
+  if (world.floorData.deathsOnFloor === 0) {
+    state.certifiedClears.push({
+      floor: state.floor,
+      durationSeconds,
+      xpGained: world.floorXpAcc,
+      salvageGained: world.floorSalvageAcc,
+      riftShardsGained: world.floorRiftShardsAcc,
+      itemsDropped: world.floorItemsAcc,
+    });
+    if (state.certifiedClears.length > 3) {
+      state.certifiedClears.shift();
+    }
+  }
+
+  state.streak = Math.min(MAX_STREAK_STACKS, state.streak + 1);
+  const clearedFloor = state.floor;
+  state.floor += 1;
+  state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
+  state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
+
+  pushLog(
+    state,
+    'clear',
+    `Cleared Floor ${clearedFloor} in ${durationSeconds.toFixed(1)}s! Streak: +${state.streak * 5}% Drop Qty.`
+  );
+
+  const nextWorld = createSimWorld(state, rng);
+  // Preserve hero current HP ratio gently + small breather heal on floor advance
+  nextWorld.hero.hp = Math.min(
+    nextWorld.hero.maxHp,
+    Math.max(nextWorld.hero.maxHp * 0.6, world.hero.hp + nextWorld.hero.maxHp * 0.25)
+  );
+  Object.assign(world, nextWorld);
+}
+
+export function stepSimulation(state: GameState, world: SimWorld, rng = Math.random): void {
+  if (state.paused) return;
+
+  state.tick += 1;
+  const hero = world.hero;
+  const stats = computeHeroStats(state, hero.buffs);
+  hero.maxHp = stats.maxHp;
+  if (hero.hp > hero.maxHp) hero.hp = hero.maxHp;
+
+  // Save previous positions for smooth render interpolation
+  hero.prevX = hero.x;
+  hero.prevZ = hero.z;
+  for (const e of world.enemies) {
+    e.prevX = e.x;
+    e.prevZ = e.z;
+  }
+  for (const p of world.projectiles) {
+    p.prevX = p.x;
+    p.prevZ = p.z;
+  }
+
+  // Tick cooldowns & buffs
+  if (hero.attackCooldown > 0) hero.attackCooldown -= 1;
+  for (const key of Object.keys(hero.skillCooldowns) as SkillId[]) {
+    if (hero.skillCooldowns[key] > 0) hero.skillCooldowns[key] -= 1;
+  }
+  for (const key of Object.keys(hero.uniqueIcds)) {
+    if (hero.uniqueIcds[key] > 0) hero.uniqueIcds[key] -= 1;
+  }
+  if (hero.buffs.battleCryTicks > 0) hero.buffs.battleCryTicks -= 1;
+  if (hero.buffs.hasteTicks > 0) hero.buffs.hasteTicks -= 1;
+  if (hero.buffs.invulnTicks > 0) hero.buffs.invulnTicks -= 1;
+
+  // Passive gentle HP regen out of combat
+  if (hero.outOfCombatTicks > 15 && hero.hp < hero.maxHp) {
+    hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * 0.015);
+  }
+
+  // Find nearest living enemy
+  let nearest: EnemyEntity | null = null;
+  let nearestDist = Infinity;
+  for (const e of world.enemies) {
+    if (e.hp <= 0) continue;
+    const d = dist(hero.x, hero.z, e.x, e.z);
+    if (d < nearestDist) {
+      nearestDist = d;
+      nearest = e;
+    }
+  }
+  hero.targetEnemyId = nearest?.id ?? null;
+
+  if (nearest && nearestDist <= 7.5) {
+    hero.outOfCombatTicks = 0;
+  } else {
+    hero.outOfCombatTicks += 1;
+  }
+
+  // 1. Evaluate Gambit AI Priority Queue (top-to-bottom)
+  for (const slot of state.gambits) {
+    if (!slot.enabled) continue;
+    if ((hero.skillCooldowns[slot.skillId] ?? 0) > 0) continue;
+    if (evaluateCondition(slot.conditionId, world, nearest)) {
+      const fired = executeSkill(slot.skillId, state, world, nearest, rng);
+      if (fired) {
+        slot.lastTriggeredTick = state.tick;
+        break; // Execute highest-priority ready gambit this tick
+      }
+    }
+  }
+
+  // 2. Hero Movement & Auto-Attack
+  hero.isMoving = false;
+  if (nearest) {
+    const attackRange = 1.9 + nearest.radius;
+    if (nearestDist > attackRange) {
+      const step = stats.moveSpeed * TICK_SECONDS;
+      const vx = (nearest.x - hero.x) / nearestDist;
+      const vz = (nearest.z - hero.z) / nearestDist;
+      hero.x = clamp(hero.x + vx * step, -9.5, 9.5);
+      hero.z = clamp(hero.z + vz * step, -9.5, 9.5);
+      hero.facing = Math.atan2(vx, vz);
+      hero.isMoving = true;
+    } else if (hero.attackCooldown <= 0) {
+      hero.facing = Math.atan2(nearest.x - hero.x, nearest.z - hero.z);
+      dealDamageToEnemy(state, world, nearest, 1.0, rng, true);
+      hero.lastAttackTick = state.tick;
+      hero.attackCooldown = Math.max(2, Math.round(10 / stats.attackSpeed));
+    }
+  } else if (world.floorData.bossDefeated) {
+    // Move to Portal Stairs to enter next floor
+    const dPortal = dist(hero.x, hero.z, world.floorData.portalPos.x, world.floorData.portalPos.z);
+    if (dPortal <= 1.2) {
+      advanceFloor(state, world, rng);
+      return;
+    } else {
+      const step = stats.moveSpeed * TICK_SECONDS;
+      const vx = (world.floorData.portalPos.x - hero.x) / dPortal;
+      const vz = (world.floorData.portalPos.z - hero.z) / dPortal;
+      hero.x = clamp(hero.x + vx * step, -9.5, 9.5);
+      hero.z = clamp(hero.z + vz * step, -9.5, 9.5);
+      hero.facing = Math.atan2(vx, vz);
+      hero.isMoving = true;
+    }
+  }
+
+  // 3. Enemy AI, Poison DoTs, and Attacks
+  for (const e of world.enemies) {
+    if (e.hp <= 0) continue;
+
+    if (e.poisonTicks > 0) {
+      e.poisonTicks -= 1;
+      e.hp -= e.poisonDps * TICK_SECONDS;
+      if (e.hp <= 0) {
+        handleEnemyDeath(state, world, e, rng);
+        continue;
+      }
+    }
+    if (e.chillTicks > 0) e.chillTicks -= 1;
+    if (e.attackCooldown > 0) e.attackCooldown -= 1;
+    if (e.telegraphCooldown > 0) e.telegraphCooldown -= 1;
+
+    const dHero = dist(e.x, e.z, hero.x, hero.z);
+    const speedMult = e.chillTicks > 0 ? 0.6 : 1.0;
+
+    // Boss & Elite AoE Telegraph
+    if ((e.kind === 'boss' || e.kind === 'elite') && e.telegraphCooldown <= 0 && dHero <= 7.5) {
+      world.telegraphs.push({
+        id: nextEntityId('aoe'),
+        fromHero: false,
+        x: hero.x,
+        z: hero.z,
+        radius: e.kind === 'boss' ? 3.2 : 2.2,
+        damage: e.damage * (e.kind === 'boss' ? 2.4 : 1.8),
+        elapsedTicks: 0,
+        durationTicks: e.kind === 'boss' ? 14 : 16, // 1.4s - 1.6s readable telegraph
+        color: e.kind === 'boss' ? '#ef4444' : '#f97316',
+      });
+      e.telegraphCooldown = e.kind === 'boss' ? 42 : 65;
+    }
+
+    if (dHero > e.attackRange + e.radius) {
+      if (dHero < 11.5 || e.kind === 'boss') {
+        const step = e.moveSpeed * speedMult * TICK_SECONDS;
+        const vx = (hero.x - e.x) / dHero;
+        const vz = (hero.z - e.z) / dHero;
+        e.x = clamp(e.x + vx * step, -9.5, 9.5);
+        e.z = clamp(e.z + vz * step, -9.5, 9.5);
+        e.facing = Math.atan2(vx, vz);
+      }
+    } else if (e.attackCooldown <= 0) {
+      e.facing = Math.atan2(hero.x - e.x, hero.z - e.z);
+      if (e.kind === 'ranged') {
+        const len = dHero || 1;
+        world.projectiles.push({
+          id: nextEntityId('proj'),
+          fromHero: false,
+          x: e.x,
+          z: e.z,
+          prevX: e.x,
+          prevZ: e.z,
+          vx: ((hero.x - e.x) / len) * 9.5,
+          vz: ((hero.z - e.z) / len) * 9.5,
+          damage: e.damage,
+          radius: 0.35,
+          ttlTicks: 18,
+          color: '#a855f7',
+        });
+      } else {
+        applyDamageToHero(state, world, e.damage, rng);
+        if (world.hero.hp <= 0) return;
+      }
+      e.attackCooldown = e.attackInterval;
+    }
+  }
+
+  // Remove dead enemies
+  world.enemies = world.enemies.filter((e) => e.hp > 0);
+
+  // 4. Update Projectiles
+  const aliveProjectiles: ProjectileEntity[] = [];
+  for (const p of world.projectiles) {
+    p.x += p.vx * TICK_SECONDS;
+    p.z += p.vz * TICK_SECONDS;
+    p.ttlTicks -= 1;
+    if (p.ttlTicks <= 0 || Math.abs(p.x) > 10.5 || Math.abs(p.z) > 10.5) continue;
+
+    if (!p.fromHero && dist(p.x, p.z, hero.x, hero.z) <= p.radius + 0.55) {
+      applyDamageToHero(state, world, p.damage, rng);
+      continue;
+    }
+    aliveProjectiles.push(p);
+  }
+  world.projectiles = aliveProjectiles;
+
+  // 5. Update AoE Telegraphs
+  const activeTelegraphs: AoETelegraph[] = [];
+  for (const t of world.telegraphs) {
+    t.elapsedTicks += 1;
+    if (t.elapsedTicks >= t.durationTicks) {
+      // Detonate!
+      if (!t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.45) {
+        applyDamageToHero(state, world, t.damage, rng);
+      }
+      continue;
+    }
+    activeTelegraphs.push(t);
+  }
+  world.telegraphs = activeTelegraphs;
+
+  // 6. Update VFX
+  world.vfx = world.vfx.filter((v) => {
+    v.ttlTicks -= 1;
+    return v.ttlTicks > 0;
+  });
+
+  // 7. Collect Ground Loot (after short visual beat of 0.8s so player sees loot beams)
+  const remainingLoot: GroundLoot[] = [];
+  for (const drop of world.groundLoot) {
+    if (drop.collected) continue;
+    const age = state.tick - drop.spawnTick;
+    if (age >= 8 && (dist(hero.x, hero.z, drop.x, drop.z) <= 5.5 || age >= 22)) {
+      drop.collected = true;
+      const res = processDroppedItem(state, drop.item);
+      world.floorSalvageAcc += res.salvageGain;
+      world.floorItemsAcc += 1;
+      if (drop.item.rarity === 'unique') {
+        pushLog(state, 'loot', `UNIQUE DROP: ${drop.item.name} (${drop.item.slot})!`);
+      } else if (res.outcome === 'equipped') {
+        pushLog(state, 'loot', `Auto-equipped ${drop.item.name} (${drop.item.rarity}).`);
+      } else if (res.outcome === 'lost') {
+        pushLog(state, 'system', `Inventory full (30/30)! Lost ${drop.item.name}.`);
+      }
+      continue;
+    }
+    remainingLoot.push(drop);
+  }
+  world.groundLoot = remainingLoot;
+
+  // 8. Spawn additional packs until kill quota is met, then spawn Floor Boss
+  if (!world.floorData.bossSpawned) {
+    if (world.floorData.kills >= world.floorData.killQuota) {
+      spawnFloorBoss(state, world);
+    } else if (world.enemies.length < 4) {
+      const rx = (rng() - 0.5) * 14;
+      const rz = (rng() - 0.5) * 14;
+      spawnPack(state, world, rx, rz, 4 + Math.floor(rng() * 3), rng);
+    }
+  }
+}
+
+export function computeOfflineProgress(
+  state: GameState,
+  elapsedSeconds: number,
+  rng = Math.random
+): OfflineReport | null {
+  if (elapsedSeconds < 30 || state.certifiedClears.length < 3) {
+    return null;
+  }
+
+  // Cap offline catch-up at 12 hours (per spec: 1–12 hour idle runs)
+  const cappedSeconds = Math.min(elapsedSeconds, 12 * 3600);
+  const avgDuration =
+    state.certifiedClears.reduce((acc, c) => acc + c.durationSeconds, 0) /
+    state.certifiedClears.length;
+  const floorsSimulated = Math.max(1, Math.floor(cappedSeconds / Math.max(4, avgDuration)));
+
+  const avgXp =
+    state.certifiedClears.reduce((acc, c) => acc + c.xpGained, 0) / state.certifiedClears.length;
+  const avgSalvage =
+    state.certifiedClears.reduce((acc, c) => acc + c.salvageGained, 0) /
+    state.certifiedClears.length;
+  const avgRift =
+    state.certifiedClears.reduce((acc, c) => acc + c.riftShardsGained, 0) /
+    state.certifiedClears.length;
+
+  const xpGained = Math.round(avgXp * floorsSimulated);
+  const baseSalvage = Math.round(avgSalvage * floorsSimulated);
+  const riftShardsGained = Math.round(avgRift * floorsSimulated);
+
+  state.xp += xpGained;
+  while (state.xp >= state.xpToNext) {
+    state.xp -= state.xpToNext;
+    state.level += 1;
+    state.xpToNext = xpRequiredForLevel(state.level);
+  }
+  state.salvageShards += baseSalvage;
+  state.riftShards += riftShardsGained;
+
+  // Simulate sample drops through the player's Loot Filter
+  const stats = computeHeroStats(state);
+  const sampleDrops = Math.min(60, Math.max(3, Math.round(floorsSimulated * 0.8)));
+  let itemsKept = 0;
+  let itemsSalvaged = 0;
+  let extraSalvage = 0;
+
+  for (let i = 0; i < sampleDrops; i++) {
+    const item = generateItem(state.floor, stats.magicFind, { rng });
+    const res = processDroppedItem(state, item);
+    if (res.outcome === 'salvaged') {
+      itemsSalvaged += 1;
+      extraSalvage += res.salvageGain;
+    } else if (res.outcome === 'kept' || res.outcome === 'equipped') {
+      itemsKept += 1;
+      extraSalvage += res.salvageGain;
+    }
+  }
+
+  return {
+    elapsedSeconds: cappedSeconds,
+    certifiedFloorsPerMin: Math.round((60 / Math.max(4, avgDuration)) * 10) / 10,
+    floorsSimulated,
+    xpGained,
+    salvageShardsGained: baseSalvage + extraSalvage,
+    riftShardsGained,
+    itemsKept,
+    itemsSalvaged,
+  };
+}
+
+export function triggerPrestige(
+  state: GameState,
+  nextClass: HeroClassId
+): { paragonGained: number } {
+  if (state.maxFloorThisSeason < PRESTIGE_UNLOCK_FLOOR) {
+    return { paragonGained: 0 };
+  }
+
+  const paragonGained = computeParagonYield(state.maxFloorThisSeason);
+  state.paragonPoints += paragonGained;
+  state.totalParagonEarned += paragonGained;
+  state.season += 1;
+  state.heroClass = nextClass;
+
+  // Reset seasonal progress
+  state.level = 1;
+  state.xp = 0;
+  state.xpToNext = xpRequiredForLevel(1);
+  state.floor = 1;
+  state.maxFloorThisSeason = 1;
+  state.streak = 0;
+  state.activeRiftMods = [];
+  state.certifiedClears = [];
+  state.inventory = [];
+
+  // Seed Capital Paragon passive
+  const seedRank = state.paragonRanks.starting_shards ?? 0;
+  state.salvageShards = 15 + seedRank * 80;
+  state.riftShards = 25 + seedRank * 60;
+
+  // Fresh starter equipment + Heirloom carry-over (level requirement removed!)
+  const starterWeapon = generateItem(1, 0, { forcedRarity: 'magic', forcedSlot: 'weapon' });
+  const starterChest = generateItem(1, 0, { forcedRarity: 'common', forcedSlot: 'chest' });
+  state.equipment = {
+    weapon: starterWeapon,
+    helm: null,
+    chest: starterChest,
+    gloves: null,
+    boots: null,
+    ring: null,
+  };
+
+  if (state.heirloomItem) {
+    const heirloomCopy = {
+      ...state.heirloomItem,
+      requiredLevel: 1,
+      isHeirloom: true,
+    };
+    state.equipment[heirloomCopy.slot] = heirloomCopy;
+  }
+
+  pushLog(
+    state,
+    'system',
+    `Season ${state.season} begun! Earned +${paragonGained} Paragon.${state.heirloomItem ? ` Heirloom "${state.heirloomItem.name}" carried over!` : ''}`
+  );
+
+  return { paragonGained };
+}
