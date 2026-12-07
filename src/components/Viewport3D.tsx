@@ -119,7 +119,7 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
     camera.position.x = THREE.MathUtils.lerp(camera.position.x, ix * 0.45 + 16, 0.07);
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, iz * 0.45 + 16, 0.07);
     camera.lookAt(ix * 0.45, 0, iz * 0.45);
-  });
+  }, -1);
 
   return (
     <group ref={rootRef}>
@@ -229,8 +229,8 @@ export const Viewport3D: React.FC = () => {
         <directionalLight position={[14, 24, 10]} intensity={1.55} color="#fff3dd" />
         <Suspense fallback={null}>
           <DungeonScene />
+          <CombatFeedback overlay={combatOverlay} ecoMode={ecoMode} />
         </Suspense>
-        <CombatFeedback overlay={combatOverlay} ecoMode={ecoMode} />
       </Canvas>
       <canvas
         ref={combatOverlay}
