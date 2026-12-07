@@ -56,6 +56,28 @@ describe('simulation worker driver', () => {
     expect(latestState()).toMatchObject({ tick: 6, paused: false, simSpeed: 2 });
   });
 
+  it('distinguishes explicit scene refreshes from ordinary tick snapshots', () => {
+    const { driver, events, advance } = harness();
+    const latestFrame = () => events.filter((event) => event.type === 'render').at(-1);
+
+    driver.receive({ type: 'action', mutationId: 1, action: ['toggleEcoMode'] });
+    expect(latestFrame()).toMatchObject({ reason: 'sync', frame: { tick: 0 } });
+    advance(100);
+    expect(latestFrame()).toMatchObject({ reason: 'tick', frame: { tick: 1 } });
+
+    driver.receive({ type: 'action', mutationId: 2, action: ['togglePaused'] });
+    expect(latestFrame()).toMatchObject({ reason: 'sync', frame: { tick: 1, paused: true } });
+    driver.receive({ type: 'visibility', visible: false });
+    advance(500);
+    driver.receive({ type: 'visibility', visible: true });
+    expect(latestFrame()).toMatchObject({ reason: 'sync', frame: { tick: 1, paused: true } });
+
+    driver.receive({ type: 'action', mutationId: 3, action: ['togglePaused'] });
+    expect(latestFrame()).toMatchObject({ reason: 'sync', frame: { tick: 1, paused: false } });
+    advance(100);
+    expect(latestFrame()).toMatchObject({ reason: 'tick', frame: { tick: 2 } });
+  });
+
   it('bounds live work after suspension and publishes only the current frame', () => {
     const { continuations, events, advance, latestState } = harness();
     events.length = 0;

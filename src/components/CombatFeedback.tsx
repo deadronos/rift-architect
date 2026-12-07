@@ -100,7 +100,7 @@ export function CombatFeedback({
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   }, [ecoMode, overlay, view]);
 
-  useFrame(({ camera, clock, gl, size }) => {
+  useFrame(({ camera, gl, size }) => {
     const canvas = overlay.current;
     if (!canvas) return;
     const context = canvas.getContext('2d');
@@ -117,7 +117,7 @@ export function CombatFeedback({
     camera.updateMatrixWorld();
 
     const connectionVersion = getRenderConnectionVersion();
-    const { world, encounterRevision } = getRenderFrame();
+    const { world, encounterRevision, paused } = getRenderFrame();
     if (
       connectionVersion !== view.connectionVersion ||
       encounterRevision !== view.encounterRevision
@@ -128,8 +128,12 @@ export function CombatFeedback({
       for (const slot of view.slots) slot.endsAt = 0;
     }
 
-    const now = clock.getElapsedTime();
-    for (const hit of ecoMode ? [] : world.damageNumbers) {
+    // The R3F clock restarts on frameloop changes. Labels expire in real time.
+    const now = performance.now() / 1000;
+    if (paused) {
+      for (const slot of view.slots) slot.endsAt = 0;
+    }
+    for (const hit of ecoMode || paused ? [] : world.damageNumbers) {
       if (hit.id <= view.lastId) continue;
       view.lastId = hit.id;
       const slot = view.slots[view.nextSlot];
@@ -172,7 +176,7 @@ export function CombatFeedback({
       context.fillRect(left + 1, top + 1, (barWidth - 2) * ratio, barHeight - 2);
     }
 
-    if (ecoMode) return;
+    if (ecoMode || paused) return;
 
     context.textAlign = 'center';
     context.textBaseline = 'bottom';

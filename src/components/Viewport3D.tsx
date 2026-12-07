@@ -1,7 +1,12 @@
 import React, { Component, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getRenderAlpha, getRenderFrame, useGameStore } from '../store/gameStore';
+import {
+  getRenderAlpha,
+  getRenderFrame,
+  subscribeRenderSync,
+  useGameStore,
+} from '../store/gameStore';
 import { CombatFeedback } from './CombatFeedback';
 import { HeroAccessories } from './HeroAccessories';
 import { DungeonEffects } from './DungeonEffects';
@@ -169,7 +174,7 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
   const heroClass = useGameStore((s) => s.gameState.heroClass);
-  useFrame(({ clock, camera }) => {
+  useFrame(({ clock, camera, frameloop }) => {
     const {
       world: { hero },
       tick,
@@ -192,9 +197,10 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
       bodyRef.current.scale.set(hit ? 1.18 : 1, hit ? 0.78 : 1, hit ? 1.18 : 1);
     }
 
-    // Smooth isometric camera follow.
-    camera.position.x = THREE.MathUtils.lerp(camera.position.x, ix * 0.45 + 16, 0.07);
-    camera.position.z = THREE.MathUtils.lerp(camera.position.z, iz * 0.45 + 16, 0.07);
+    // Demand mode centers the camera in one repaint.
+    const follow = frameloop === 'always' ? 0.07 : 1;
+    camera.position.x = THREE.MathUtils.lerp(camera.position.x, ix * 0.45 + 16, follow);
+    camera.position.z = THREE.MathUtils.lerp(camera.position.z, iz * 0.45 + 16, follow);
     camera.lookAt(ix * 0.45, 0, iz * 0.45);
   }, -1);
 
@@ -297,10 +303,39 @@ function DungeonScene({ onReady }: { onReady: (ready: boolean) => void }) {
   );
 }
 
+function RenderOnSync() {
+  const frameloop = useThree((state) => state.frameloop);
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    if (frameloop !== 'demand') return;
+    invalidate();
+    return subscribeRenderSync(invalidate);
+  }, [frameloop, invalidate]);
+  return null;
+}
+
 export const Viewport3D: React.FC = () => {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [documentVisible, setDocumentVisible] = useState(() => !document.hidden);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const updateVisibility = () => setDocumentVisible(!document.hidden);
+    document.addEventListener('visibilitychange', updateVisibility);
+    updateVisibility();
+    return () => document.removeEventListener('visibilitychange', updateVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!viewport.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(viewport.current);
+    return () => observer.disconnect();
+  }, []);
+
   const combatOverlay = useRef<HTMLCanvasElement>(null);
   const ecoMode = useGameStore((s) => s.gameState.ecoMode);
   const paused = useGameStore((s) => s.gameState.paused);
+  const frameloop = !documentVisible || !inView ? 'never' : paused || ecoMode ? 'demand' : 'always';
   const simSpeed = useGameStore((s) => s.gameState.simSpeed);
   const hud = useGameStore((s) => s.hud);
 
@@ -331,8 +366,7 @@ export const Viewport3D: React.FC = () => {
     hud.bossMaxHp > 0 ? Math.max(0, Math.round((hud.bossHp / hud.bossMaxHp) * 100)) : 0;
 
   return (
-    <div className="absolute inset-0">
-      {/* 3D Canvas — switches to frameloop="demand" in Eco Mode, or degrades to text-only fallback */}
+    <div ref={viewport} className="absolute inset-0">
       {!fallbackReason ? (
         <ViewportErrorBoundary
           onError={(message) => {
@@ -341,7 +375,7 @@ export const Viewport3D: React.FC = () => {
         >
           <Canvas
             orthographic
-            frameloop={ecoMode ? 'demand' : 'always'}
+            frameloop={frameloop}
             camera={{ position: [16, 19, 16], zoom: 27, near: 0.1, far: 120 }}
             dpr={[1, 1.5]}
             onCreated={({ gl }) => {
@@ -357,6 +391,7 @@ export const Viewport3D: React.FC = () => {
               );
             }}
           >
+            <RenderOnSync />
             <color attach="background" args={['#090b10']} />
             <ambientLight intensity={0.62} color="#b8c7e8" />
             <directionalLight position={[14, 24, 10]} intensity={1.55} color="#fff3dd" />
