@@ -14,6 +14,7 @@ import {
   Item,
   LootFilterConfig,
   Rarity,
+  StatFilterRule,
   StatKey,
 } from './types';
 
@@ -154,6 +155,7 @@ export function generateItem(
     uniqueWeightMult?: number;
     isBoss?: boolean;
     rng?: () => number;
+    lockedAffix?: Affix;
   }
 ): Item {
   const rng = options?.rng ?? Math.random;
@@ -203,9 +205,14 @@ export function generateItem(
   const [minA, maxA] = affixCounts[rarity];
   const count = minA === maxA ? minA : Math.floor(randRange(minA, maxA + 0.999, rng));
 
-  const chosenStats: StatKey[] = [SLOT_PRIMARY_STAT[slot]];
-  const pool = [...GENERAL_AFFIX_POOL.filter((s) => s !== SLOT_PRIMARY_STAT[slot])];
-  if (rarity === 'epic' && rng() < 0.45) {
+  const lockedAffix = options?.lockedAffix;
+  const primaryStat = SLOT_PRIMARY_STAT[slot];
+  const chosenStats: StatKey[] = [primaryStat];
+  if (lockedAffix && lockedAffix.stat !== primaryStat) {
+    chosenStats.push(lockedAffix.stat);
+  }
+  const pool = GENERAL_AFFIX_POOL.filter((stat) => !chosenStats.includes(stat));
+  if (rarity === 'epic' && rng() < 0.45 && lockedAffix?.stat !== 'skillLevel') {
     pool.push('skillLevel');
   }
 
@@ -215,6 +222,7 @@ export function generateItem(
   }
 
   const affixes: Affix[] = chosenStats.map((stat) => {
+    if (lockedAffix?.stat === stat) return { ...lockedAffix };
     const value = rollAffixValue(stat, itemLevel, rarity, rng);
     return { stat, value, label: formatAffixLabel(stat, value) };
   });
@@ -246,9 +254,16 @@ export function rarityIndex(r: Rarity): number {
   return RARITY_ORDER.indexOf(r);
 }
 
+export function hasValidTier2RuleOptions({ slot, operator }: Partial<StatFilterRule>): boolean {
+  return (
+    (slot == null || EQUIPMENT_SLOTS.some(({ id }) => id === slot)) &&
+    (operator === undefined || operator === 'and' || operator === 'or')
+  );
+}
+
 export type FilterDecision =
   | { action: 'auto_equip'; reason: string }
-  | { action: 'keep'; reason: string }
+  | { action: 'keep'; reason: string; matchedRule?: { id: string; number: number } }
   | { action: 'salvage'; reason: string };
 
 export function evaluateLootFilter(
@@ -280,14 +295,30 @@ export function evaluateLootFilter(
 
   // Tier 2: Stat-based keep exceptions
   if (filter.tier2Unlocked) {
-    for (const rule of filter.tier2Rules) {
+    for (const [index, rule] of filter.tier2Rules.entries()) {
       if (rarityIndex(item.rarity) < rarityIndex(rule.minRarity)) continue;
-      const v1 = getItemStatValue(item, rule.stat1);
-      const pass1 = v1 >= rule.minVal1;
-      const pass2 = !rule.useSecondStat || getItemStatValue(item, rule.stat2) >= rule.minVal2;
-      if (pass1 && pass2) {
-        return { action: 'keep', reason: `Matched Tier 2 rule (${STAT_META[rule.stat1].short} ≥ ${rule.minVal1})` };
+      if (rule.slot != null && item.slot !== rule.slot) continue;
+
+      const pass1 = getItemStatValue(item, rule.stat1) >= rule.minVal1;
+      const operator = rule.operator ?? 'and';
+      if (rule.useSecondStat) {
+        const pass2 = getItemStatValue(item, rule.stat2) >= rule.minVal2;
+        const passes = operator === 'or' ? pass1 || pass2 : pass1 && pass2;
+        if (!passes) continue;
+      } else if (!pass1) {
+        continue;
       }
+
+      const number = index + 1;
+      const firstClause = `${STAT_META[rule.stat1].short} ≥ ${rule.minVal1}`;
+      const clauses = rule.useSecondStat
+        ? `${firstClause} ${operator.toUpperCase()} ${STAT_META[rule.stat2].short} ≥ ${rule.minVal2}`
+        : firstClause;
+      return {
+        action: 'keep',
+        reason: `Matched Tier 2 rule ${number} (${clauses})`,
+        matchedRule: { id: rule.id, number },
+      };
     }
   }
 
@@ -345,11 +376,12 @@ export function processDroppedItem(
   return { outcome: 'kept', salvageGain: 0 };
 }
 
-export function reforgeItem(item: Item, rng = Math.random): Item {
+export function reforgeItem(item: Item, rng = Math.random, lockedAffix?: Affix): Item {
   const regenerated = generateItem(item.itemLevel, 0, {
     forcedRarity: item.rarity,
     forcedSlot: item.slot,
     rng,
+    lockedAffix,
   });
   return {
     ...regenerated,
