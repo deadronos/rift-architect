@@ -51,7 +51,8 @@ export type SimulationEvent =
 
 export function createSimulationDriver(
   emit: (event: SimulationEvent) => void,
-  now = () => ({ wallMs: Date.now(), monotonicMs: performance.now() })
+  now: () => { wallMs: number; monotonicMs: number },
+  scheduleContinuation: (resume: () => void) => void,
 ) {
   let runtime: ReturnType<typeof initRuntime> | undefined;
   let visible = true;
@@ -61,6 +62,7 @@ export function createSimulationDriver(
   let lastUiUpdate = 0;
   let accumulatorMs = 0;
   let pendingOfflineMs = 0;
+  let continuationScheduled = false;
   const queuedCommands: Exclude<SimulationCommand, { type: 'init' }>[] = [];
 
   function initRuntime(state: GameState) {
@@ -113,7 +115,16 @@ export function createSimulationDriver(
       for (let i = 0; i < ticks; i++) stepSimulation(state, world);
       // Keep time accounted for in the next wake. Checkpoints and actions must
       // follow the pending ticks so their ordering and saved timestamp stay correct.
-      if (accumulatorMs >= TICK_MS) return;
+      if (accumulatorMs >= TICK_MS) {
+        if (!continuationScheduled) {
+          continuationScheduled = true;
+          scheduleContinuation(() => {
+            continuationScheduled = false;
+            pump();
+          });
+        }
+        return;
+      }
 
       if (pendingOfflineMs >= MIN_OFFLINE_MS) {
         const previousFloor = state.floor;
@@ -207,4 +218,27 @@ export function createSimulationDriver(
   }
 
   return { receive, pump };
+}
+
+export function createScheduledSimulation(emit: (event: SimulationEvent) => void) {
+  const { port1, port2 } = new MessageChannel();
+  const driver = createSimulationDriver(
+    emit,
+    () => ({ wallMs: Date.now(), monotonicMs: performance.now() }),
+    (resume) => {
+      // Message tasks can continue the bounded replay even while timers are batched.
+      port1.onmessage = resume;
+      port2.postMessage(null);
+    },
+  );
+  const interval = globalThis.setInterval(driver.pump, TICK_MS / 4);
+
+  return {
+    receive: driver.receive,
+    close() {
+      globalThis.clearInterval(interval);
+      port1.close();
+      port2.close();
+    },
+  };
 }

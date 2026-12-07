@@ -6,15 +6,18 @@ function harness(start = 1000) {
   let now = start;
   let monotonicMs = 0;
   const events: SimulationEvent[] = [];
+  const continuations: (() => void)[] = [];
   const driver = createSimulationDriver(
     (event) => events.push(structuredClone(event)),
     () => ({ wallMs: now, monotonicMs }),
+    (resume) => continuations.push(resume),
   );
   const state = createInitialGameState();
   driver.receive({ type: 'init', state, elapsedSeconds: 0, visible: true });
   return {
     driver,
     events,
+    continuations,
     advance(ms: number, clockAdjustment = 0) {
       now += ms + clockAdjustment;
       monotonicMs += ms;
@@ -54,23 +57,26 @@ describe('simulation worker driver', () => {
   });
 
   it('bounds live work after suspension and publishes only the current frame', () => {
-    const { driver, events, advance, latestState } = harness();
+    const { continuations, events, advance, latestState } = harness();
     events.length = 0;
     advance(60 * 60 * 1000);
     expect(events).toHaveLength(0);
-    driver.pump();
+    expect(continuations).toHaveLength(1);
+    continuations.shift()?.();
     expect(latestState().tick).toBe(600);
     expect(events.filter((event) => event.type === 'render')).toHaveLength(1);
   });
 
   it('replays a 61-second timer batch at 4x before applying queued commands', () => {
-    const { driver, events, advance, latestState } = harness();
+    const { driver, continuations, events, advance, latestState } = harness();
     driver.receive({ type: 'action', action: ['setSimSpeed', 4] });
     events.length = 0;
     advance(61_000);
     driver.receive({ type: 'action', action: ['togglePaused'] });
     expect(events).toHaveLength(0);
-    for (let i = 0; i < 7; i++) driver.pump();
+    expect(continuations).toHaveLength(1);
+    for (let i = 0; i < 7; i++) continuations.shift()?.();
+    expect(continuations).toHaveLength(0);
     expect(latestState()).toMatchObject({ tick: 2440, paused: true });
     advance(5000);
     expect(latestState().tick).toBe(2440);

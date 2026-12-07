@@ -4,7 +4,7 @@ import { exportSaveString, loadFromLocalStorage, saveToLocalStorage } from '../e
 import type { PlayerAction, PlayerActions } from '../engine/playerActions';
 import { createInitialGameState, createSimWorld } from '../engine/simulation';
 import {
-  createSimulationDriver,
+  createScheduledSimulation,
   type Checkpoint,
   type SimulationCommand,
   type SimulationEvent,
@@ -168,11 +168,17 @@ function cancelSaveRequests() {
 
 function createLocalConnection(): SimulationConnection {
   // Retain playability when the browser doesn't allow dedicated workers.
-  const driver = createSimulationDriver((event) => receive(structuredClone(event)));
-  const interval = window.setInterval(driver.pump, TICK_MS / 4);
+  let closed = false;
+  const driver = createScheduledSimulation((event) => {
+    const message = structuredClone(event);
+    queueMicrotask(() => { if (!closed) receive(message); });
+  });
   return {
     send: (command) => driver.receive(structuredClone(command)),
-    close: () => window.clearInterval(interval),
+    close: () => {
+      closed = true;
+      driver.close();
+    },
   };
 }
 
