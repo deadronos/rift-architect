@@ -118,7 +118,7 @@ export const useGameStore = create<GameStore>((set) => ({
 }));
 
 function writeCheckpoint() {
-  if (checkpoint) saveToLocalStorage(checkpoint.state);
+  if (checkpoint) saveToLocalStorage(checkpoint.state, checkpoint.savedAt);
 }
 
 function receive(event: SimulationEvent) {
@@ -140,7 +140,7 @@ function receive(event: SimulationEvent) {
       saveRequests.delete(event.requestId);
       if (request?.type === 'export') {
         try {
-          request.resolve(exportSaveString(event.state));
+          request.resolve(exportSaveString(event.state, event.savedAt));
         } catch (error) {
           request.reject(error instanceof Error ? error : new Error('Save export failed.'));
         }
