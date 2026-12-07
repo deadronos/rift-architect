@@ -100,7 +100,7 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
         dummy.rotation.set(0, alternates ? Math.PI / 2 : 0, 0);
         dummy.updateMatrix();
         floor.setMatrixAt(tileIndex, dummy.matrix);
-        floor.setColorAt(tileIndex++, tmpColor.set(alternates ? '#f0efff' : '#c9cce0'));
+        floor.setColorAt(tileIndex++, tmpColor.set(alternates ? '#f8f2ff' : '#e5daee'));
       }
       dummy.position.set(x * 2, 0, -11.2);
       dummy.rotation.set(0, 0, 0);
@@ -137,7 +137,7 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
     const light = portalLight.current;
     if (light) {
       light.position.set(portalPos.x, 2.4, portalPos.z);
-      light.intensity = bossDefeated ? 24 + Math.sin(clock.getElapsedTime() * 5) * 5 : 3;
+      light.intensity = bossDefeated ? 16 + Math.sin(clock.getElapsedTime() * 2.8) * 2 : 2;
     }
   });
 
@@ -165,7 +165,7 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
         geometry={nodes.Portal_Stairs.geometry}
         material={palette}
       />
-      <pointLight ref={portalLight} color="#38bdf8" distance={7} />
+      <pointLight ref={portalLight} color="#38bdf8" distance={4.5} />
     </group>
   );
 }
@@ -237,6 +237,7 @@ function InstancedEnemies({ nodes, materials }: DungeonKit) {
     for (const enemy of world.enemies) {
       const isMelee = enemy.kind === 'melee' || enemy.kind === 'elite';
       const isBoss = enemy.kind === 'boss';
+      const isElite = enemy.kind === 'elite';
       const mesh = isMelee ? melee : ranged;
       const capacity = isMelee ? MAX_MELEE_INSTANCES : MAX_RANGED_BOSS_INSTANCES;
       if (mesh.count >= capacity) continue;
@@ -245,22 +246,24 @@ function InstancedEnemies({ nodes, materials }: DungeonKit) {
       const z = THREE.MathUtils.lerp(enemy.prevZ, enemy.z, alpha);
       const hop = Math.abs(Math.sin(t * 10 + x + z)) * (isBoss ? 0.056 : 0.14);
       const hitFlash = tick - enemy.lastHitTick < 2;
-      const scale = isBoss ? 2.15 : enemy.kind === 'elite' ? 1.38 : isMelee ? 0.92 : 0.95;
+      // Keep melee squat, elites broad-shouldered, and bosses tall with a heavy base.
+      const width = isBoss ? 2.42 : isElite ? 1.62 : isMelee ? 0.92 : 0.83;
+      const height = isBoss ? 2.16 : isElite ? 1.48 : isMelee ? 0.88 : 1.04;
 
       dummy.position.set(x, hop, z);
       dummy.rotation.set(0, enemy.facing, 0);
-      dummy.scale.set(scale, hitFlash ? scale * (isMelee ? 0.78 : 0.85) : scale, scale);
+      dummy.scale.set(width, hitFlash ? height * (isMelee ? 0.78 : 0.85) : height, width);
       dummy.updateMatrix();
 
       const color = isBoss
         ? '#ef658d'
         : enemy.chillTicks > 0
           ? '#67e8f9'
-          : enemy.kind === 'elite'
+          : isElite
             ? '#ffd06a'
             : isMelee
-              ? '#f87871'
-              : '#c893ff';
+              ? '#de8279'
+              : '#c39ce9';
       mesh.setMatrixAt(mesh.count, dummy.matrix);
       mesh.setColorAt(mesh.count++, tmpColor.set(hitFlash ? '#ffffff' : color));
     }
@@ -393,8 +396,9 @@ export const Viewport3D: React.FC = () => {
           >
             <RenderOnSync />
             <color attach="background" args={['#090b10']} />
-            <ambientLight intensity={0.62} color="#b8c7e8" />
-            <directionalLight position={[14, 24, 10]} intensity={1.55} color="#fff3dd" />
+            <ambientLight intensity={0.52} color="#ded9ef" />
+            <directionalLight position={[7, 15, 11]} intensity={1.75} color="#fff1df" />
+            <directionalLight position={[-10, 7, -6]} intensity={0.48} color="#bacbff" />
             <Suspense fallback={null}>
               <DungeonScene onReady={setSceneReady} />
               <CombatFeedback overlay={combatOverlay} ecoMode={ecoMode} />

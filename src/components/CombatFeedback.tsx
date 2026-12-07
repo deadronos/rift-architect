@@ -64,7 +64,7 @@ function placeLabel(
 function floatingHeight(kind: DamageNumber['enemyKind']) {
   switch (kind) {
     case 'boss':
-      return 3.2;
+      return 3.8;
     case 'elite':
       return 2.1;
     default:
@@ -156,14 +156,14 @@ export function CombatFeedback({
       view.anchor
         .set(
           MathUtils.lerp(enemy.prevX, enemy.x, alpha),
-          boss ? 2.93 : 1.82,
+          boss ? 3.47 : 1.92,
           MathUtils.lerp(enemy.prevZ, enemy.z, alpha),
         )
         .project(camera);
       const x = (view.anchor.x + 1) * width * 0.5;
       const y = (1 - view.anchor.y) * height * 0.5;
       const barWidth = boss ? 52 : 34;
-      const barHeight = boss ? 7 : 6;
+      const barHeight = boss ? 9 : 6;
       const left = Math.round(x - barWidth / 2);
       const top = Math.round(y - barHeight / 2);
       const ratio = MathUtils.clamp(enemy.hp / Math.max(1, enemy.maxHp), 0, 1);
@@ -175,6 +175,31 @@ export function CombatFeedback({
       context.fillStyle = boss ? '#fb7185' : '#fbbf24';
       context.fillRect(left + 1, top + 1, (barWidth - 2) * ratio, barHeight - 2);
     }
+
+    // Paint the hero locator above enemy bars so the white notch survives an overlap.
+    const { hero } = world;
+    view.anchor
+      .set(
+        MathUtils.lerp(hero.prevX, hero.x, alpha),
+        2.05,
+        MathUtils.lerp(hero.prevZ, hero.z, alpha),
+      )
+      .project(camera);
+    const heroX = Math.round((view.anchor.x + 1) * width * 0.5);
+    const heroY = Math.round((1 - view.anchor.y) * height * 0.5);
+    context.beginPath();
+    context.moveTo(heroX - 6, heroY - 5);
+    context.lineTo(heroX, heroY);
+    context.lineTo(heroX + 6, heroY - 5);
+    context.lineJoin = 'round';
+    context.lineCap = 'round';
+    context.strokeStyle = '#090b10';
+    context.lineWidth = 5;
+    context.stroke();
+    context.strokeStyle = '#f8fafc';
+    context.lineWidth = 2;
+    context.stroke();
+    context.lineCap = 'butt';
 
     if (ecoMode || paused) return;
 
