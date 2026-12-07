@@ -14,16 +14,36 @@ import {
 } from 'lucide-react';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
 import { TelemetryAndLog } from './components/TelemetryAndLog';
-import { Viewport3D } from './components/Viewport3D';
-import { GambitsTab } from './components/tabs/GambitsTab';
+import { lazySection, OptionalSection } from './components/OptionalSection';
+import { ViewportLoading } from './components/ViewportLoading';
+import { ViewportShell } from './components/ViewportShell';
 import { GearTab } from './components/tabs/GearTab';
-import { LootFilterTab } from './components/tabs/LootFilterTab';
-import { ParagonTab } from './components/tabs/ParagonTab';
-import { RiftModsTab } from './components/tabs/RiftModsTab';
 import { HERO_CLASSES } from './engine/data';
 import { startSimulationLoop, useGameStore } from './store/gameStore';
 
 type TabId = 'gear' | 'gambits' | 'filter' | 'rift' | 'paragon';
+
+const Viewport3D = lazySection(() => import('./components/Viewport3D').then((m) => m.Viewport3D));
+const GambitsTab = lazySection(() =>
+  import('./components/tabs/GambitsTab').then((m) => m.GambitsTab),
+);
+const LootFilterTab = lazySection(() =>
+  import('./components/tabs/LootFilterTab').then((m) => m.LootFilterTab),
+);
+const RiftModsTab = lazySection(() =>
+  import('./components/tabs/RiftModsTab').then((m) => m.RiftModsTab),
+);
+const ParagonTab = lazySection(() =>
+  import('./components/tabs/ParagonTab').then((m) => m.ParagonTab),
+);
+
+const PANELS = {
+  gear: GearTab,
+  gambits: GambitsTab,
+  filter: LootFilterTab,
+  rift: RiftModsTab,
+  paragon: ParagonTab,
+};
 
 const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'gear', label: 'Gear & Build', icon: Shield },
@@ -35,6 +55,8 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('gear');
+  const Panel = PANELS[activeTab];
+  const panelLabel = TABS.find((tab) => tab.id === activeTab)?.label ?? activeTab;
   const [showSaveModal, setShowSaveModal] = useState(false);
 
   const gameState = useGameStore((s) => s.gameState);
@@ -155,7 +177,11 @@ export const App: React.FC = () => {
         <main className="flex-1 min-h-0 flex flex-col lg:flex-row">
           {/* Left Column (38% desktop; compact top viewport on mobile) */}
           <section className="w-full lg:w-[38%] xl:w-[39%] shrink-0 h-[230px] sm:h-[255px] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-800/90 flex flex-col min-h-0">
-            <Viewport3D />
+            <ViewportShell>
+              <OptionalSection label="3D dungeon" loading={<ViewportLoading />}>
+                <Viewport3D />
+              </OptionalSection>
+            </ViewportShell>
             <div className="hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0">
               <TelemetryAndLog />
             </div>
@@ -214,11 +240,17 @@ export const App: React.FC = () => {
 
             {/* Active Workspace Content */}
             <div className="flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden">
-              {activeTab === 'gear' && <GearTab />}
-              {activeTab === 'gambits' && <GambitsTab />}
-              {activeTab === 'filter' && <LootFilterTab />}
-              {activeTab === 'rift' && <RiftModsTab />}
-              {activeTab === 'paragon' && <ParagonTab />}
+              <OptionalSection
+                key={activeTab}
+                label={panelLabel}
+                loading={
+                  <p role="status" className="text-xs text-slate-400">
+                    Loading {panelLabel}…
+                  </p>
+                }
+              >
+                <Panel />
+              </OptionalSection>
             </div>
           </section>
         </main>
