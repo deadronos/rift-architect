@@ -30,6 +30,10 @@ Use Node.js 22.12 or newer within the Node 22 LTS line to match CI.
 - `npm run lint` — Run Oxlint
 - `npm run format` / `npm run format:check` — Apply or check Oxfmt formatting
 
+## Engine architecture
+
+See the [engine module map](docs/engine-map.md) for the tick order and module boundaries.
+
 ## Deploying
 
 GitHub Pages deploys when a `v*` tag is pushed (for example, `v1.0.0`). Tag a commit that already includes the deployment workflow. The workflow tests and builds the game before publishing it to [GitHub Pages](https://deadronos.github.io/rift-architect/).
