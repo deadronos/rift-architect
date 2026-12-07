@@ -6,6 +6,15 @@ import {
 } from './data';
 import { generateItem, processDroppedItem } from './loot';
 import {
+  circleHitTime,
+  findSpawn,
+  HERO_RADIUS,
+  pillarHitTime,
+  sweepMove,
+  walkToward,
+  wallHitTime,
+} from './navigation';
+import {
   computeHeroStats,
   computeParagonYield,
   getEquippedUniqueEffects,
@@ -31,6 +40,7 @@ import {
   ProjectileEntity,
   SkillId,
   SkillVfx,
+  Vec2,
 } from './types';
 
 let entitySeq = 1;
@@ -194,6 +204,24 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+const PROJECTILE_RADIUS = 0.35;
+
+function livingBodies(world: SimWorld, mover: HeroEntity | EnemyEntity | null = null) {
+  const bodies = world.enemies.filter(enemy => enemy.hp > 0 && enemy !== mover);
+  const { x, z } = world.hero;
+  return mover === world.hero ? bodies : [...bodies, { x, z, radius: HERO_RADIUS }];
+}
+
+function applyMovement(entity: HeroEntity | EnemyEntity, position: Vec2): boolean {
+  const dx = position.x - entity.x;
+  const dz = position.z - entity.z;
+  if (dx === 0 && dz === 0) return false;
+  entity.x = position.x;
+  entity.z = position.z;
+  entity.facing = Math.atan2(dx, dz);
+  return true;
+}
+
 function generateFloorLayout(floorNumber: number, packSizeMult: number): DungeonFloor {
   const width = 22;
   const height = 22;
@@ -253,6 +281,10 @@ function spawnPack(
     if (i === 0 && rng() < 0.25) kind = 'elite';
     else if (roll < 0.3) kind = 'ranged';
 
+    const bodyRadius = kind === 'elite' ? 0.65 : 0.45;
+    const position = findSpawn(world.floorData, { x, z }, bodyRadius, livingBodies(world));
+    if (!position) continue;
+
     const hpMult = kind === 'elite' ? 2.4 : kind === 'ranged' ? 0.78 : 1.0;
     const dmgMult = kind === 'elite' ? 1.45 : kind === 'ranged' ? 0.95 : 1.0;
 
@@ -265,10 +297,9 @@ function spawnPack(
           : kind === 'ranged'
             ? `Void Acolyte`
             : `Crypt Stalker`,
-      x,
-      z,
-      prevX: x,
-      prevZ: z,
+      ...position,
+      prevX: position.x,
+      prevZ: position.z,
       facing: 0,
       hp: Math.round(baseHp * hpMult),
       maxHp: Math.round(baseHp * hpMult),
@@ -277,7 +308,7 @@ function spawnPack(
       attackRange: kind === 'ranged' ? 6.5 : 1.45,
       attackCooldown: Math.floor(rng() * 8),
       attackInterval: Math.max(5, Math.round((kind === 'ranged' ? 17 : 12) / mods.enemySpeedMult)),
-      radius: kind === 'elite' ? 0.65 : 0.45,
+      radius: bodyRadius,
       lastHitTick: -999,
       poisonDps: 0,
       poisonTicks: 0,
@@ -300,14 +331,17 @@ function spawnFloorBoss(state: GameState, world: SimWorld) {
   ];
   const name = `${bossNames[state.floor % bossNames.length]} (F${state.floor})`;
 
+  const radius = 0.95;
+  const position = findSpawn(world.floorData, { x: 0, z: -6.2 }, radius, livingBodies(world));
+  if (!position) return;
+
   const boss: EnemyEntity = {
     id: nextEntityId('boss'),
     kind: 'boss',
     name,
-    x: 0,
-    z: -6.2,
-    prevX: 0,
-    prevZ: -6.2,
+    ...position,
+    prevX: position.x,
+    prevZ: position.z,
     facing: 0,
     hp: Math.round(baseHp * 5.8),
     maxHp: Math.round(baseHp * 5.8),
@@ -316,7 +350,7 @@ function spawnFloorBoss(state: GameState, world: SimWorld) {
     attackRange: 2.0,
     attackCooldown: 10,
     attackInterval: Math.max(7, Math.round(14 / mods.enemySpeedMult)),
-    radius: 0.95,
+    radius,
     lastHitTick: -999,
     poisonDps: 0,
     poisonTicks: 0,
@@ -760,9 +794,10 @@ function executeSkill(
         dz = vz / len;
       }
 
-      hero.x = clamp(hero.x + dx * 4.5, -9.4, 9.4);
-      hero.z = clamp(hero.z + dz * 4.5, -9.4, 9.4);
-      hero.facing = Math.atan2(dx, dz);
+      applyMovement(hero, sweepMove(world.floorData, hero, {
+        x: hero.x + dx * 4.5,
+        z: hero.z + dz * 4.5,
+      }, HERO_RADIUS, livingBodies(world, hero)));
       hero.buffs.invulnTicks = 6;
       hero.lastDashTick = state.tick;
       world.vfx.push({
@@ -960,37 +995,34 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
 
   // 2. Hero Movement & Auto-Attack
   hero.isMoving = false;
-  if (nearest) {
+  const walkHero = (target: Vec2) => {
+    // Dash is already a swept movement this tick. Preserve its straight render path.
+    if (hero.lastDashTick === state.tick) return;
+    hero.isMoving = applyMovement(hero, walkToward(
+      world.floorData, hero, target, HERO_RADIUS, stats.moveSpeed * TICK_SECONDS, livingBodies(world, hero)
+    ));
+  };
+  if (nearest && nearest.hp > 0) {
     const attackRange = 1.9 + nearest.radius;
-    if (nearestDist > attackRange) {
-      const step = stats.moveSpeed * TICK_SECONDS;
-      const vx = (nearest.x - hero.x) / nearestDist;
-      const vz = (nearest.z - hero.z) / nearestDist;
-      hero.x = clamp(hero.x + vx * step, -9.5, 9.5);
-      hero.z = clamp(hero.z + vz * step, -9.5, 9.5);
-      hero.facing = Math.atan2(vx, vz);
-      hero.isMoving = true;
+    const distance = dist(hero.x, hero.z, nearest.x, nearest.z);
+    const blocked = pillarHitTime(world.floorData, hero, nearest, 0) !== Infinity;
+    if (distance > attackRange || blocked) {
+      walkHero(nearest);
     } else if (hero.attackCooldown <= 0) {
       hero.facing = Math.atan2(nearest.x - hero.x, nearest.z - hero.z);
       dealDamageToEnemy(state, world, nearest, 1.0, rng, true);
       hero.lastAttackTick = state.tick;
       hero.attackCooldown = Math.max(2, Math.round(10 / stats.attackSpeed));
     }
-  } else if (world.floorData.bossDefeated) {
+  } else if (!nearest && world.floorData.bossDefeated) {
     // Move to Portal Stairs to enter next floor
-    const dPortal = dist(hero.x, hero.z, world.floorData.portalPos.x, world.floorData.portalPos.z);
+    const portal = world.floorData.portalPos;
+    const dPortal = dist(hero.x, hero.z, portal.x, portal.z);
     if (dPortal <= 1.2) {
       advanceFloor(state, world, rng);
       return;
-    } else {
-      const step = stats.moveSpeed * TICK_SECONDS;
-      const vx = (world.floorData.portalPos.x - hero.x) / dPortal;
-      const vz = (world.floorData.portalPos.z - hero.z) / dPortal;
-      hero.x = clamp(hero.x + vx * step, -9.5, 9.5);
-      hero.z = clamp(hero.z + vz * step, -9.5, 9.5);
-      hero.facing = Math.atan2(vx, vz);
-      hero.isMoving = true;
     }
+    walkHero(portal);
   }
 
   // 3. Enemy AI, Poison DoTs, and Attacks
@@ -1028,14 +1060,13 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
       e.telegraphCooldown = e.kind === 'boss' ? 42 : 65;
     }
 
-    if (dHero > e.attackRange + e.radius) {
+    const attackRadius = e.kind === 'ranged' ? PROJECTILE_RADIUS : 0;
+    const blocked = pillarHitTime(world.floorData, e, hero, attackRadius) !== Infinity;
+    if (dHero > e.attackRange + e.radius || blocked) {
       if (dHero < 11.5 || e.kind === 'boss') {
-        const step = e.moveSpeed * speedMult * TICK_SECONDS;
-        const vx = (hero.x - e.x) / dHero;
-        const vz = (hero.z - e.z) / dHero;
-        e.x = clamp(e.x + vx * step, -9.5, 9.5);
-        e.z = clamp(e.z + vz * step, -9.5, 9.5);
-        e.facing = Math.atan2(vx, vz);
+        applyMovement(e, walkToward(
+          world.floorData, e, hero, e.radius, e.moveSpeed * speedMult * TICK_SECONDS, livingBodies(world, e)
+        ));
       }
     } else if (e.attackCooldown <= 0) {
       e.facing = Math.atan2(hero.x - e.x, hero.z - e.z);
@@ -1051,13 +1082,13 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
           vx: ((hero.x - e.x) / len) * 9.5,
           vz: ((hero.z - e.z) / len) * 9.5,
           damage: e.damage,
-          radius: 0.35,
+          radius: PROJECTILE_RADIUS,
           ttlTicks: 18,
           color: '#a855f7',
         });
       } else {
         applyDamageToHero(state, world, e.damage, rng);
-        if (world.hero.hp <= 0) return;
+        if (world.hero !== hero) return;
       }
       e.attackCooldown = e.attackInterval;
     }
@@ -1066,18 +1097,29 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
   // Remove dead enemies
   world.enemies = world.enemies.filter((e) => e.hp > 0);
 
-  // 4. Update Projectiles
+  // 4. Sweep projectiles to resolve the first hit along their path.
   const aliveProjectiles: ProjectileEntity[] = [];
   for (const p of world.projectiles) {
-    p.x += p.vx * TICK_SECONDS;
-    p.z += p.vz * TICK_SECONDS;
     p.ttlTicks -= 1;
-    if (p.ttlTicks <= 0 || Math.abs(p.x) > 10.5 || Math.abs(p.z) > 10.5) continue;
+    if (p.ttlTicks <= 0) continue;
 
-    if (!p.fromHero && dist(p.x, p.z, hero.x, hero.z) <= p.radius + 0.55) {
+    const next = { x: p.x + p.vx * TICK_SECONDS, z: p.z + p.vz * TICK_SECONDS };
+    const inset = Math.max(0.5, p.radius);
+    const bounds = { x: world.floorData.width / 2 - inset, z: world.floorData.height / 2 - inset };
+    const solidHit = Math.min(
+      pillarHitTime(world.floorData, p, next, p.radius),
+      wallHitTime(p, next, bounds)
+    );
+    const heroHit = p.fromHero ? Infinity : circleHitTime(p, next, hero, p.radius + HERO_RADIUS);
+
+    if (heroHit < solidHit) {
       applyDamageToHero(state, world, p.damage, rng);
+      if (world.hero !== hero) return;
       continue;
     }
+    if (solidHit !== Infinity) continue;
+    p.x = next.x;
+    p.z = next.z;
     aliveProjectiles.push(p);
   }
   world.projectiles = aliveProjectiles;
@@ -1090,6 +1132,7 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
       // Detonate!
       if (!t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.45) {
         applyDamageToHero(state, world, t.damage, rng);
+        if (world.hero !== hero) return;
       }
       continue;
     }
