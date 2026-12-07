@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateItem } from './loot';
 import { exportSaveString, importSaveString, loadFromLocalStorage, saveToLocalStorage } from './persistence';
 import { createInitialGameState } from './simulation';
+import type { SavedMutation } from './simulationDriver';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
 const savedAt = 1_767_225_600_000;
@@ -93,6 +94,26 @@ describe('Save persistence', () => {
     ]) {
       expect(() => importSaveString(legacySave(invalidState))).toThrow('Invalid Rift Architect save string');
     }
+  });
+
+  it('stores pending menu changes with their base checkpoint in one record', () => {
+    const entries = installStorage();
+    const state = createPopulatedSave();
+    const actions: SavedMutation[] = [
+      { type: 'action', mutationId: 4, action: ['togglePaused'] },
+      { type: 'replace', mutationId: 5 },
+      { type: 'action', mutationId: 6, action: ['setSimSpeed', 4] },
+    ];
+    vi.spyOn(Date, 'now').mockReturnValue(savedAt);
+
+    saveToLocalStorage(state, savedAt, actions);
+
+    expect(entries.size).toBe(1);
+    expect(loadFromLocalStorage()).toEqual({ state, elapsedSeconds: 0, pendingMutations: actions });
+    expect(importSaveString(entries.get(STORAGE_KEY)!)).toEqual(state);
+
+    saveToLocalStorage({ ...state, paused: true }, savedAt);
+    expect(loadFromLocalStorage()).toEqual({ state: { ...state, paused: true }, elapsedSeconds: 0 });
   });
 
   it('rejects malformed, truncated and checksum-damaged saves', () => {

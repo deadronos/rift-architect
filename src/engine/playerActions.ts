@@ -353,6 +353,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 export function createPlayerActionHandler(runtime: ActionRuntime): (action: PlayerAction) => void {
   const handlers = bindPlayerActions(runtime);
   return ([name, ...args]) => {
+    if (!Object.hasOwn(handlers, name)) return;
     // Each action tuple couples its name with the corresponding handler's parameter list.
     (handlers[name] as (...parameters: typeof args) => void)(...args);
   };

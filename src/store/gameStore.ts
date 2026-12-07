@@ -6,6 +6,7 @@ import { createInitialGameState, createSimWorld } from '../engine/simulation';
 import {
   createScheduledSimulation,
   type Checkpoint,
+  type SavedMutation,
   type SimulationCommand,
   type SimulationEvent,
 } from '../engine/simulationDriver';
@@ -56,11 +57,15 @@ type SaveRequest =
 
 let connection: SimulationConnection | undefined;
 let checkpoint: Checkpoint | undefined;
-let nextRequestId = 0;
+let pendingMutations = loaded?.pendingMutations ?? [];
+let nextRequestId = pendingMutations.reduce((id, mutation) => Math.max(id, mutation.mutationId), 0) + 1;
 const saveRequests = new Map<number, SaveRequest>();
 
 function sendAction(...action: PlayerAction) {
-  connection?.send({ type: 'action', action });
+  if (!connection) return;
+  const mutation: SavedMutation = { type: 'action', mutationId: nextRequestId++, action };
+  pendingMutations.push(mutation);
+  connection.send(mutation);
 }
 
 function replaceSave(encoded?: string): Promise<SaveImportResult> {
@@ -69,7 +74,9 @@ function replaceSave(encoded?: string): Promise<SaveImportResult> {
   return new Promise((resolve) => {
     const requestId = nextRequestId++;
     saveRequests.set(requestId, { type: 'replace', resolve });
-    active.send({ type: 'replace', requestId, encoded });
+    const mutation: SavedMutation = { type: 'replace', mutationId: requestId, encoded };
+    pendingMutations.push(mutation);
+    active.send(mutation);
   });
 }
 
@@ -118,7 +125,12 @@ export const useGameStore = create<GameStore>((set) => ({
 }));
 
 function writeCheckpoint() {
-  if (checkpoint) saveToLocalStorage(checkpoint.state, checkpoint.savedAt);
+  if (!checkpoint && pendingMutations.length === 0) return;
+  saveToLocalStorage(
+    checkpoint?.state ?? initialState,
+    checkpoint?.savedAt ?? initialState.lastSavedAt,
+    pendingMutations,
+  );
 }
 
 function receive(event: SimulationEvent) {
@@ -129,6 +141,7 @@ function receive(event: SimulationEvent) {
       break;
     case 'checkpoint':
       checkpoint = event;
+      pendingMutations = pendingMutations.filter((mutation) => mutation.mutationId > event.appliedMutationId);
       if (event.save) writeCheckpoint();
       useGameStore.setState({ gameState: event.state, stats: event.stats, hud: event.hud });
       break;
@@ -157,13 +170,14 @@ function receive(event: SimulationEvent) {
   }
 }
 
-function cancelSaveRequests() {
+function cancelSaveRequests(recoverMutations = false) {
   const error = 'Simulation connection was interrupted.';
-  for (const request of saveRequests.values()) {
+  for (const [id, request] of saveRequests) {
+    if (recoverMutations && pendingMutations.some((mutation) => mutation.mutationId === id)) continue;
     if (request.type === 'export') request.reject(new Error(error));
     else request.resolve({ ok: false, error });
+    saveRequests.delete(id);
   }
-  saveRequests.clear();
 }
 
 function createLocalConnection(): SimulationConnection {
@@ -190,6 +204,8 @@ function initialize(active: SimulationConnection) {
       ? Math.max(0, (Date.now() - checkpoint.savedAt) / 1000)
       : loaded?.elapsedSeconds ?? 0,
     visible: !document.hidden,
+    appliedMutationId: checkpoint?.appliedMutationId,
+    pendingMutations,
   });
 }
 
@@ -210,7 +226,7 @@ export function startSimulationLoop(): () => void {
     worker.onerror = (error) => {
       error.preventDefault();
       workerConnection.close();
-      cancelSaveRequests();
+      cancelSaveRequests(true);
       connection = createLocalConnection();
       initialize(connection);
     };

@@ -22,11 +22,21 @@ const MAX_TICKS_PER_WAKE = 300;
 const LIVE_REPLAY_MS = 60_000;
 const MIN_OFFLINE_MS = 30_000;
 
+export type SavedMutation =
+  | { type: 'action'; mutationId: number; action: PlayerAction }
+  | { type: 'replace'; mutationId: number; encoded?: string };
+
 export type SimulationCommand =
-  | { type: 'init'; state: GameState; elapsedSeconds: number; visible: boolean }
-  | { type: 'action'; action: PlayerAction }
+  | {
+      type: 'init';
+      state: GameState;
+      elapsedSeconds: number;
+      visible: boolean;
+      appliedMutationId?: number;
+      pendingMutations?: SavedMutation[];
+    }
+  | SavedMutation
   | { type: 'visibility'; visible: boolean }
-  | { type: 'replace'; requestId: number; encoded?: string }
   | { type: 'export'; requestId: number };
 
 export type Checkpoint = {
@@ -36,6 +46,7 @@ export type Checkpoint = {
   hud: FloorHudSnapshot;
   savedAt: number;
   save: boolean;
+  appliedMutationId: number;
 };
 
 export type ImportResult =
@@ -63,6 +74,7 @@ export function createSimulationDriver(
   let accumulatorMs = 0;
   let pendingOfflineMs = 0;
   let continuationScheduled = false;
+  let appliedMutationId = 0;
   const queuedCommands: Exclude<SimulationCommand, { type: 'init' }>[] = [];
 
   function initRuntime(state: GameState) {
@@ -88,6 +100,7 @@ export function createSimulationDriver(
       hud: buildHudSnapshot(world),
       savedAt: lastWake.wallMs,
       save,
+      appliedMutationId,
     });
   }
 
@@ -96,7 +109,10 @@ export function createSimulationDriver(
     const time = now();
     // The monotonic clock keeps ticks moving if the wall clock rolls back. The
     // wall clock also measures system sleep on platforms that pause performance.now().
-    const elapsed = Math.max(0, time.wallMs - lastWake.wallMs, time.monotonicMs - lastWake.monotonicMs);
+    const monotonicDelta = Math.max(0, time.monotonicMs - lastWake.monotonicMs);
+    const wallDelta = time.wallMs - lastWake.wallMs;
+    // Ignore wall-clock rounding on normal wakes so it cannot bias the tick rate.
+    const elapsed = wallDelta > monotonicDelta + 1000 ? wallDelta : monotonicDelta;
     lastWake = time;
     elapsedSinceInit += elapsed;
 
@@ -156,35 +172,19 @@ export function createSimulationDriver(
           publishCheckpoint(true);
         }
         break;
-      case 'action': {
-        const { world, state } = runtime;
-        const { paused, simSpeed } = state;
-        runtime.applyAction(command.action);
+      case 'action':
+      case 'replace': {
+        const { world, state: { paused, simSpeed } } = runtime;
+        const result = applyMutation(command);
         const worldChanged = runtime.world !== world;
-        if (worldChanged || state.paused !== paused) accumulatorMs = 0;
-        if (worldChanged || state.paused !== paused || state.simSpeed !== simSpeed) publishRender();
+        if (worldChanged || runtime.state.paused !== paused) accumulatorMs = 0;
+        if (worldChanged || runtime.state.paused !== paused || runtime.state.simSpeed !== simSpeed) {
+          publishRender();
+        }
         publishCheckpoint(true);
+        if (result) emit(result);
         break;
       }
-      case 'replace':
-        try {
-          const state = command.encoded === undefined
-            ? createInitialGameState()
-            : importSaveString(command.encoded);
-          runtime = initRuntime(state);
-          accumulatorMs = 0;
-          publishRender();
-          publishCheckpoint(true);
-          emit({ type: 'import-result', requestId: command.requestId, ok: true });
-        } catch (error) {
-          emit({
-            type: 'import-result',
-            requestId: command.requestId,
-            ok: false,
-            error: error instanceof Error ? error.message : 'Invalid save data',
-          });
-        }
-        break;
       case 'export':
         emit({
           type: 'export-result',
@@ -196,6 +196,30 @@ export function createSimulationDriver(
     }
   }
 
+  function applyMutation(mutation: SavedMutation): ImportResult | undefined {
+    if (!runtime || mutation.mutationId <= appliedMutationId) return;
+    appliedMutationId = mutation.mutationId;
+    if (mutation.type === 'action') {
+      runtime.applyAction(mutation.action);
+      return;
+    }
+
+    try {
+      const state = mutation.encoded === undefined
+        ? createInitialGameState()
+        : importSaveString(mutation.encoded);
+      runtime = initRuntime(state);
+      return { type: 'import-result', requestId: mutation.mutationId, ok: true };
+    } catch (error) {
+      return {
+        type: 'import-result',
+        requestId: mutation.mutationId,
+        ok: false,
+        error: error instanceof Error ? error.message : 'Invalid save data',
+      };
+    }
+  }
+
   function receive(command: SimulationCommand) {
     if (command.type === 'init') {
       visible = command.visible;
@@ -204,12 +228,21 @@ export function createSimulationDriver(
       accumulatorMs = 0;
       pendingOfflineMs = 0;
       queuedCommands.length = 0;
-      const report = command.state.paused
-        ? null
-        : computeOfflineProgress(command.state, command.elapsedSeconds);
+      appliedMutationId = command.appliedMutationId ?? 0;
       runtime = initRuntime(command.state);
+      const importResults: ImportResult[] = [];
+      for (const mutation of command.pendingMutations ?? []) {
+        const result = applyMutation(mutation);
+        if (result) importResults.push(result);
+      }
+      const replaced = importResults.some((result) => result.ok);
+      const report = replaced || runtime.state.paused
+        ? null
+        : computeOfflineProgress(runtime.state, command.elapsedSeconds);
+      if (report) runtime = initRuntime(runtime.state);
       publishRender();
       publishCheckpoint(true);
+      for (const result of importResults) emit(result);
       if (report) emit({ type: 'offline-progress', report });
     } else {
       queuedCommands.push(command);
