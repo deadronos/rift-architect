@@ -56,7 +56,7 @@ export type ImportResult =
 export type SimulationEvent =
   | Checkpoint
   | ImportResult
-  | { type: 'render'; frame: RenderFrame }
+  | { type: 'render'; reason: 'tick' | 'sync'; frame: RenderFrame }
   | { type: 'offline-progress'; report: OfflineReport }
   | { type: 'export-result'; requestId: number; state: GameState; savedAt: number };
 
@@ -83,10 +83,11 @@ export function createSimulationDriver(
     return Object.assign(next, { applyAction: createPlayerActionHandler(next) });
   }
 
-  function publishRender() {
+  function publishRender(reason: 'tick' | 'sync') {
     if (runtime && visible) {
       emit({
         type: 'render',
+        reason,
         frame: buildRenderFrame(runtime.state, runtime.world, encounterRevision),
       });
     }
@@ -154,7 +155,7 @@ export function createSimulationDriver(
       }
     }
 
-    if (ticks > 0) publishRender();
+    if (ticks > 0) publishRender('tick');
     if (report || elapsedSinceInit - lastSave >= AUTOSAVE_MS) {
       publishCheckpoint(true);
     } else if (ticks > 0 && visible && elapsedSinceInit - lastUiUpdate >= UI_UPDATE_MS) {
@@ -171,7 +172,7 @@ export function createSimulationDriver(
         if (visible !== command.visible) runtime.world.damageNumbers.length = 0;
         visible = command.visible;
         if (visible) {
-          publishRender();
+          publishRender('sync');
           publishCheckpoint(false);
         } else {
           publishCheckpoint(true);
@@ -186,14 +187,16 @@ export function createSimulationDriver(
         const result = applyMutation(command);
         const worldChanged = runtime.world !== world;
         if (worldChanged) encounterRevision += 1;
-        if (worldChanged || runtime.state.paused !== paused) accumulatorMs = 0;
+        const pauseChanged = runtime.state.paused !== paused;
+        if (worldChanged || pauseChanged) accumulatorMs = 0;
+        if (pauseChanged) runtime.world.damageNumbers.length = 0;
         if (
           worldChanged ||
-          runtime.state.paused !== paused ||
+          pauseChanged ||
           runtime.state.simSpeed !== simSpeed ||
           runtime.state.ecoMode !== ecoMode
         ) {
-          publishRender();
+          publishRender('sync');
         }
         publishCheckpoint(true);
         if (result) emit(result);
@@ -256,7 +259,7 @@ export function createSimulationDriver(
           ? null
           : computeOfflineProgress(runtime.state, command.elapsedSeconds);
       if (report) runtime = initRuntime(runtime.state);
-      publishRender();
+      publishRender('sync');
       publishCheckpoint(true);
       for (const result of importResults) emit(result);
       if (report) emit({ type: 'offline-progress', report });

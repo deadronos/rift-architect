@@ -35,6 +35,19 @@ const presentation = {
   connectionVersion: 0,
 };
 
+const renderSyncListeners = new Set<() => void>();
+
+export function subscribeRenderSync(listener: () => void) {
+  renderSyncListeners.add(listener);
+  return () => {
+    renderSyncListeners.delete(listener);
+  };
+}
+
+function notifyRenderSync() {
+  renderSyncListeners.forEach((listener) => listener());
+}
+
 export function getRenderFrame() {
   return presentation.frame;
 }
@@ -194,6 +207,7 @@ function receive(event: SimulationEvent) {
     case 'render':
       presentation.frame = event.frame;
       presentation.receivedAt = performance.now();
+      if (event.reason === 'sync') notifyRenderSync();
       break;
     case 'checkpoint':
       checkpoint = event;
@@ -291,6 +305,7 @@ function activateOwnedSimulation() {
   const freshWorld = createSimWorld(baseState);
   presentation.frame = buildRenderFrame(baseState, freshWorld);
   presentation.receivedAt = performance.now();
+  notifyRenderSync();
   useGameStore.setState({
     gameState: baseState,
     stats: computeHeroStats(baseState, freshWorld.hero.buffs),
