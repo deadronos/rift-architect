@@ -1,9 +1,4 @@
-import {
-  MAX_STREAK_STACKS,
-  PRESTIGE_UNLOCK_FLOOR,
-  SKILLS,
-  TICK_SECONDS,
-} from './data';
+import { MAX_STREAK_STACKS, PRESTIGE_UNLOCK_FLOOR, SKILLS, TICK_SECONDS } from './data';
 import { isClearedFloor, recordClearedFloor } from './floorProgress';
 import { generateItem, processDroppedItem } from './loot';
 import {
@@ -229,7 +224,7 @@ function clamp(v: number, min: number, max: number): number {
 const PROJECTILE_RADIUS = 0.35;
 
 function livingBodies(world: SimWorld, mover: HeroEntity | EnemyEntity | null = null) {
-  const bodies = world.enemies.filter(enemy => enemy.hp > 0 && enemy !== mover);
+  const bodies = world.enemies.filter((enemy) => enemy.hp > 0 && enemy !== mover);
   const { x, z } = world.hero;
   return mover === world.hero ? bodies : [...bodies, { x, z, radius: HERO_RADIUS }];
 }
@@ -283,7 +278,7 @@ function spawnPack(
   centerX: number,
   centerZ: number,
   count: number,
-  rng: () => number
+  rng: () => number,
 ) {
   const mods = getRiftModMultipliers(state.activeRiftMods);
   const baseHp = monsterHpForFloor(state.floor) * mods.enemyHpMult;
@@ -312,11 +307,7 @@ function spawnPack(
       id: nextEntityId('mob'),
       kind,
       name:
-        kind === 'elite'
-          ? `Rift Champion`
-          : kind === 'ranged'
-            ? `Void Acolyte`
-            : `Crypt Stalker`,
+        kind === 'elite' ? `Rift Champion` : kind === 'ranged' ? `Void Acolyte` : `Crypt Stalker`,
       ...position,
       prevX: position.x,
       prevZ: position.z,
@@ -466,16 +457,13 @@ function applyDamageToHero(
   state: GameState,
   world: SimWorld,
   rawDamage: number,
-  rng: () => number
+  rng: () => number,
 ) {
   const hero = world.hero;
   if (hero.buffs.invulnTicks > 0) return;
 
   const stats = computeHeroStats(state, hero.buffs);
-  const mitigated = Math.max(
-    1,
-    rawDamage * (1 - stats.armorDR) * (1 - stats.resistance / 100)
-  );
+  const mitigated = Math.max(1, rawDamage * (1 - stats.armorDR) * (1 - stats.resistance / 100));
 
   let remaining = mitigated;
   if (hero.barrier > 0) {
@@ -510,7 +498,7 @@ function applyDamageToHero(
     pushLog(
       state,
       'death',
-      `Hero defeated on Floor ${state.floor}! Streak (${lostStreak * 5}%) & ${lostMods} Rift Mod(s) cleared.`
+      `Hero defeated on Floor ${state.floor}! Streak (${lostStreak * 5}%) & ${lostMods} Rift Mod(s) cleared.`,
     );
     resetFloorOnRespawn(state, world, rng);
   }
@@ -520,7 +508,7 @@ function spawnLootFromEnemy(
   state: GameState,
   world: SimWorld,
   enemy: EnemyEntity,
-  rng: () => number
+  rng: () => number,
 ) {
   const stats = computeHeroStats(state, world.hero.buffs);
   const mods = getRiftModMultipliers(state.activeRiftMods);
@@ -528,8 +516,7 @@ function spawnLootFromEnemy(
   const mfRankShardMult = 1 + (state.paragonRanks.global_mf ?? 0) * 0.15;
 
   // XP
-  const baseXp =
-    enemy.kind === 'boss' ? 85 : enemy.kind === 'elite' ? 28 : 10;
+  const baseXp = enemy.kind === 'boss' ? 85 : enemy.kind === 'elite' ? 28 : 10;
   const xpGain = Math.round(baseXp * Math.pow(1.12, state.floor - 1) * mods.xpMult);
   addXp(state, world, xpGain);
 
@@ -548,8 +535,7 @@ function spawnLootFromEnemy(
   }
 
   // Item drops (quantity scaled by Streak + Rift Mod dropQtyBonus)
-  const baseDropChance =
-    enemy.kind === 'boss' ? 2.2 : enemy.kind === 'elite' ? 0.65 : 0.16;
+  const baseDropChance = enemy.kind === 'boss' ? 2.2 : enemy.kind === 'elite' ? 0.65 : 0.16;
   const totalDropExpectation = baseDropChance * (1 + streakQty + mods.dropQtyBonus);
   let dropCount = Math.floor(totalDropExpectation);
   if (rng() < totalDropExpectation - dropCount) dropCount += 1;
@@ -580,7 +566,7 @@ function dealDamageToEnemy(
   enemy: EnemyEntity,
   skillMultiplier: number,
   rng: () => number,
-  allowUniqueProcs = true
+  allowUniqueProcs = true,
 ) {
   if (enemy.hp <= 0) return;
   const stats = computeHeroStats(state, world.hero.buffs);
@@ -632,7 +618,7 @@ function handleEnemyDeath(
   state: GameState,
   world: SimWorld,
   enemy: EnemyEntity,
-  rng: () => number
+  rng: () => number,
 ) {
   state.totalKills += 1;
   world.floorData.kills += 1;
@@ -657,7 +643,7 @@ function triggerFrostNova(
   cx: number,
   cz: number,
   rng: () => number,
-  allowProcs: boolean
+  allowProcs: boolean,
 ) {
   const radius = 4.2;
   world.vfx.push({
@@ -682,11 +668,14 @@ function triggerChainLightning(
   state: GameState,
   world: SimWorld,
   rng: () => number,
-  allowProcs: boolean
+  allowProcs: boolean,
 ) {
   const candidates = world.enemies
     .filter((e) => e.hp > 0 && dist(world.hero.x, world.hero.z, e.x, e.z) <= 8.5)
-    .sort((a, b) => dist(world.hero.x, world.hero.z, a.x, a.z) - dist(world.hero.x, world.hero.z, b.x, b.z))
+    .sort(
+      (a, b) =>
+        dist(world.hero.x, world.hero.z, a.x, a.z) - dist(world.hero.x, world.hero.z, b.x, b.z),
+    )
     .slice(0, 5);
 
   for (const e of candidates) {
@@ -706,7 +695,7 @@ function triggerChainLightning(
 function evaluateCondition(
   conditionId: string,
   world: SimWorld,
-  nearestEnemy: EnemyEntity | null
+  nearestEnemy: EnemyEntity | null,
 ): boolean {
   const hero = world.hero;
   const hpRatio = hero.hp / Math.max(1, hero.maxHp);
@@ -747,9 +736,7 @@ function evaluateCondition(
         nearestEnemy.hp / nearestEnemy.maxHp < 0.35
       );
     case 'in_combat':
-      return (
-        nearestEnemy !== null && dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) <= 8.5
-      );
+      return nearestEnemy !== null && dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) <= 8.5;
     case 'always':
       return true;
     default:
@@ -762,7 +749,7 @@ function executeSkill(
   state: GameState,
   world: SimWorld,
   nearestEnemy: EnemyEntity | null,
-  rng: () => number
+  rng: () => number,
 ): boolean {
   const hero = world.hero;
   if ((hero.skillCooldowns[skillId] ?? 0) > 0) return false;
@@ -803,7 +790,7 @@ function executeSkill(
       let dx = 0;
       let dz = -1;
       const danger = world.telegraphs.find(
-        (t) => !t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.6
+        (t) => !t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.6,
       );
       if (danger) {
         const vx = hero.x - danger.x;
@@ -825,10 +812,19 @@ function executeSkill(
         dz = vz / len;
       }
 
-      applyMovement(hero, sweepMove(world.floorData, hero, {
-        x: hero.x + dx * 4.5,
-        z: hero.z + dz * 4.5,
-      }, HERO_RADIUS, livingBodies(world, hero)));
+      applyMovement(
+        hero,
+        sweepMove(
+          world.floorData,
+          hero,
+          {
+            x: hero.x + dx * 4.5,
+            z: hero.z + dz * 4.5,
+          },
+          HERO_RADIUS,
+          livingBodies(world, hero),
+        ),
+      );
       hero.buffs.invulnTicks = 6;
       hero.lastDashTick = state.tick;
       world.vfx.push({
@@ -966,8 +962,11 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
   collectGroundLoot(state, world);
   recordClearedFloor(state);
 
-  const modeClears = state.certifiedClears.filter((clear) => (clear.mode ?? 'push') === state.floorMode);
-  if (modeClears.length >= 3) state.certifiedClears.splice(state.certifiedClears.indexOf(modeClears[0]), 1);
+  const modeClears = state.certifiedClears.filter(
+    (clear) => (clear.mode ?? 'push') === state.floorMode,
+  );
+  if (modeClears.length >= 3)
+    state.certifiedClears.splice(state.certifiedClears.indexOf(modeClears[0]), 1);
   state.certifiedClears.push({
     floor: state.floor,
     mode: state.floorMode,
@@ -990,14 +989,14 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
   pushLog(
     state,
     'clear',
-    `Cleared Floor ${clearedFloor} in ${durationSeconds.toFixed(1)}s! Streak: +${state.streak * 5}% Drop Qty.`
+    `Cleared Floor ${clearedFloor} in ${durationSeconds.toFixed(1)}s! Streak: +${state.streak * 5}% Drop Qty.`,
   );
 
   const nextWorld = createSimWorld(state, rng);
   // Preserve hero current HP ratio gently + small breather heal on floor advance
   nextWorld.hero.hp = Math.min(
     nextWorld.hero.maxHp,
-    Math.max(nextWorld.hero.maxHp * 0.6, world.hero.hp + nextWorld.hero.maxHp * 0.25)
+    Math.max(nextWorld.hero.maxHp * 0.6, world.hero.hp + nextWorld.hero.maxHp * 0.25),
   );
   Object.assign(world, nextWorld);
 }
@@ -1007,7 +1006,10 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
 
   state.floorStartedAtTick ??= state.tick;
   state.tick += 1;
-  while (world.damageNumbers.length && state.tick - world.damageNumbers[0].tick >= DAMAGE_NUMBER_HISTORY_TICKS) {
+  while (
+    world.damageNumbers.length &&
+    state.tick - world.damageNumbers[0].tick >= DAMAGE_NUMBER_HISTORY_TICKS
+  ) {
     world.damageNumbers.shift();
   }
   const hero = world.hero;
@@ -1081,9 +1083,17 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
   const walkHero = (target: Vec2) => {
     // Dash is already a swept movement this tick. Preserve its straight render path.
     if (hero.lastDashTick === state.tick) return;
-    hero.isMoving = applyMovement(hero, walkToward(
-      world.floorData, hero, target, HERO_RADIUS, stats.moveSpeed * TICK_SECONDS, livingBodies(world, hero)
-    ));
+    hero.isMoving = applyMovement(
+      hero,
+      walkToward(
+        world.floorData,
+        hero,
+        target,
+        HERO_RADIUS,
+        stats.moveSpeed * TICK_SECONDS,
+        livingBodies(world, hero),
+      ),
+    );
   };
   if (nearest && nearest.hp > 0) {
     const attackRange = 1.9 + nearest.radius;
@@ -1147,9 +1157,17 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
     const blocked = pillarHitTime(world.floorData, e, hero, attackRadius) !== Infinity;
     if (dHero > e.attackRange + e.radius || blocked) {
       if (dHero < 11.5 || e.kind === 'boss') {
-        applyMovement(e, walkToward(
-          world.floorData, e, hero, e.radius, e.moveSpeed * speedMult * TICK_SECONDS, livingBodies(world, e)
-        ));
+        applyMovement(
+          e,
+          walkToward(
+            world.floorData,
+            e,
+            hero,
+            e.radius,
+            e.moveSpeed * speedMult * TICK_SECONDS,
+            livingBodies(world, e),
+          ),
+        );
       }
     } else if (e.attackCooldown <= 0) {
       e.facing = Math.atan2(hero.x - e.x, hero.z - e.z);
@@ -1191,7 +1209,7 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
     const bounds = { x: world.floorData.width / 2 - inset, z: world.floorData.height / 2 - inset };
     const solidHit = Math.min(
       pillarHitTime(world.floorData, p, next, p.radius),
-      wallHitTime(p, next, bounds)
+      wallHitTime(p, next, bounds),
     );
     const heroHit = p.fromHero ? Infinity : circleHitTime(p, next, hero, p.radius + HERO_RADIUS);
 
@@ -1280,16 +1298,17 @@ export function getCertifiedClearRate(history: readonly FloorClearRecord[]) {
 }
 
 export function getOfflineClearHistory(state: GameState): readonly FloorClearRecord[] {
-  return state.certifiedClears.filter((clear) => state.floorMode === 'farm'
-    ? clear.floor === state.floor
-    : clear.mode !== 'farm'
-  ).slice(-3);
+  return state.certifiedClears
+    .filter((clear) =>
+      state.floorMode === 'farm' ? clear.floor === state.floor : clear.mode !== 'farm',
+    )
+    .slice(-3);
 }
 
 export function computeOfflineProgress(
   state: GameState,
   elapsedSeconds: number,
-  rng = Math.random
+  rng = Math.random,
 ): OfflineReport | null {
   const farming = state.floorMode === 'farm';
   const clears = getOfflineClearHistory(state);
@@ -1347,7 +1366,10 @@ export function computeOfflineProgress(
     // Require new live evidence before extrapolating more than three unobserved clears.
     const highestProjectedClear = certifiedFloor + 3;
     let remainingSeconds = effectiveSeconds;
-    while (floorsAdvanced < floorsSimulated && state.floor + floorsAdvanced <= highestProjectedClear) {
+    while (
+      floorsAdvanced < floorsSimulated &&
+      state.floor + floorsAdvanced <= highestProjectedClear
+    ) {
       const nextFloorHp = monsterHpForFloor(state.floor + floorsAdvanced);
       const clearSeconds = rate.averageSeconds * Math.max(1, nextFloorHp / certifiedHp);
       if (!Number.isFinite(clearSeconds) || clearSeconds > remainingSeconds) break;
@@ -1363,9 +1385,10 @@ export function computeOfflineProgress(
     }
   }
   if (floorsSimulated > 0) {
-    state.streak = farming && rate.survivalRate === 1
-      ? Math.min(MAX_STREAK_STACKS, state.streak + floorsSimulated)
-      : Math.floor(state.streak * rate.survivalRate);
+    state.streak =
+      farming && rate.survivalRate === 1
+        ? Math.min(MAX_STREAK_STACKS, state.streak + floorsSimulated)
+        : Math.floor(state.streak * rate.survivalRate);
   }
 
   return {
@@ -1384,7 +1407,7 @@ export function computeOfflineProgress(
 
 export function triggerPrestige(
   state: GameState,
-  nextClass: HeroClassId
+  nextClass: HeroClassId,
 ): { paragonGained: number } {
   if (state.maxFloorThisSeason < PRESTIGE_UNLOCK_FLOOR) {
     return { paragonGained: 0 };
@@ -1440,7 +1463,7 @@ export function triggerPrestige(
   pushLog(
     state,
     'system',
-    `Season ${state.season} begun! Earned +${paragonGained} Paragon.${state.heirloomItem ? ` Heirloom "${state.heirloomItem.name}" carried over!` : ''}`
+    `Season ${state.season} begun! Earned +${paragonGained} Paragon.${state.heirloomItem ? ` Heirloom "${state.heirloomItem.name}" carried over!` : ''}`,
   );
 
   return { paragonGained };

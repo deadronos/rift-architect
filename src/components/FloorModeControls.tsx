@@ -2,10 +2,12 @@ import { useId, useRef } from 'react';
 import { isClearedFloor } from '../engine/floorProgress';
 import { useGameStore } from '../store/gameStore';
 
-const modeButton = 'rounded border px-2 py-1 text-[11px] font-medium transition cursor-pointer disabled:cursor-default disabled:opacity-50';
-const modeStyle = (selected: boolean) => selected
-  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-  : 'border-slate-700 bg-slate-900 text-slate-300 enabled:hover:bg-slate-800';
+const modeButton =
+  'rounded border px-2 py-1 text-[11px] font-medium transition cursor-pointer disabled:cursor-default disabled:opacity-50';
+const modeStyle = (selected: boolean) =>
+  selected
+    ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+    : 'border-slate-700 bg-slate-900 text-slate-300 enabled:hover:bg-slate-800';
 
 export function FloorModeControls() {
   const state = useGameStore((s) => s.gameState);
@@ -55,7 +57,9 @@ export function FloorModeControls() {
             setFloorMode('farm', input.valueAsNumber);
           }}
         >
-          <label htmlFor={fieldId} className="text-slate-300">Farm floor</label>
+          <label htmlFor={fieldId} className="text-slate-300">
+            Farm floor
+          </label>
           <input
             key={state.floor}
             id={fieldId}
@@ -69,7 +73,9 @@ export function FloorModeControls() {
             onChange={(event) => event.currentTarget.setCustomValidity('')}
             className="w-16 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-slate-200"
           />
-          <button type="submit" className={`${modeButton} ${modeStyle(false)}`}>Go</button>
+          <button type="submit" className={`${modeButton} ${modeStyle(false)}`}>
+            Go
+          </button>
         </form>
       )}
     </div>

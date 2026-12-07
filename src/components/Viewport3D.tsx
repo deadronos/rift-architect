@@ -81,11 +81,28 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
 
   return (
     <group>
-      <instancedMesh ref={floorRef} name="Floor_Tile" args={[nodes.Floor_Tile.geometry, palette, 121]} />
-      <instancedMesh ref={wallRef} name="Wall_Segment" args={[nodes.Wall_Segment.geometry, palette, 22]} />
-      <instancedMesh ref={pillarRef} name="Pillar" args={[nodes.Pillar.geometry, palette, MAX_PILLARS]}
-        frustumCulled={false} />
-      <mesh ref={portalRef} name="Portal_Stairs" geometry={nodes.Portal_Stairs.geometry} material={palette} />
+      <instancedMesh
+        ref={floorRef}
+        name="Floor_Tile"
+        args={[nodes.Floor_Tile.geometry, palette, 121]}
+      />
+      <instancedMesh
+        ref={wallRef}
+        name="Wall_Segment"
+        args={[nodes.Wall_Segment.geometry, palette, 22]}
+      />
+      <instancedMesh
+        ref={pillarRef}
+        name="Pillar"
+        args={[nodes.Pillar.geometry, palette, MAX_PILLARS]}
+        frustumCulled={false}
+      />
+      <mesh
+        ref={portalRef}
+        name="Portal_Stairs"
+        geometry={nodes.Portal_Stairs.geometry}
+        material={palette}
+      />
       <pointLight ref={portalLight} color="#38bdf8" distance={7} />
     </group>
   );
@@ -96,7 +113,10 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
   const bodyRef = useRef<THREE.Group>(null);
   const heroClass = useGameStore((s) => s.gameState.heroClass);
   useFrame(({ clock, camera }) => {
-    const { world: { hero }, tick } = getRenderFrame();
+    const {
+      world: { hero },
+      tick,
+    } = getRenderFrame();
     const alpha = getRenderAlpha();
     const ix = THREE.MathUtils.lerp(hero.prevX, hero.x, alpha);
     const iz = THREE.MathUtils.lerp(hero.prevZ, hero.z, alpha);
@@ -124,7 +144,11 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
   return (
     <group ref={rootRef}>
       <group ref={bodyRef} name="HeroAnimation">
-        <mesh name="Hero_Base" geometry={nodes.Hero_Base.geometry} material={materials.Swatch_Palette} />
+        <mesh
+          name="Hero_Base"
+          geometry={nodes.Hero_Base.geometry}
+          material={materials.Swatch_Palette}
+        />
         <HeroAccessories key={heroClass} heroClass={heroClass} />
       </group>
     </group>
@@ -165,8 +189,15 @@ function InstancedEnemies({ nodes, materials }: DungeonKit) {
       dummy.scale.set(scale, hitFlash ? scale * (isMelee ? 0.78 : 0.85) : scale, scale);
       dummy.updateMatrix();
 
-      const color = isBoss ? '#ef658d' : enemy.chillTicks > 0 ? '#67e8f9'
-        : enemy.kind === 'elite' ? '#ffd06a' : isMelee ? '#f87871' : '#c893ff';
+      const color = isBoss
+        ? '#ef658d'
+        : enemy.chillTicks > 0
+          ? '#67e8f9'
+          : enemy.kind === 'elite'
+            ? '#ffd06a'
+            : isMelee
+              ? '#f87871'
+              : '#c893ff';
       mesh.setMatrixAt(mesh.count, dummy.matrix);
       mesh.setColorAt(mesh.count++, tmpColor.set(hitFlash ? '#ffffff' : color));
     }
@@ -180,10 +211,18 @@ function InstancedEnemies({ nodes, materials }: DungeonKit) {
 
   return (
     <group>
-      <instancedMesh ref={meleeRef} name="Mob_Melee"
-        args={[nodes.Mob_Melee.geometry, palette, MAX_MELEE_INSTANCES]} frustumCulled={false} />
-      <instancedMesh ref={rangedBossRef} name="Mob_Ranged_Boss"
-        args={[nodes.Mob_Ranged_Boss.geometry, palette, MAX_RANGED_BOSS_INSTANCES]} frustumCulled={false} />
+      <instancedMesh
+        ref={meleeRef}
+        name="Mob_Melee"
+        args={[nodes.Mob_Melee.geometry, palette, MAX_MELEE_INSTANCES]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={rangedBossRef}
+        name="Mob_Ranged_Boss"
+        args={[nodes.Mob_Ranged_Boss.geometry, palette, MAX_RANGED_BOSS_INSTANCES]}
+        frustumCulled={false}
+      />
     </group>
   );
 }
@@ -212,8 +251,12 @@ export const Viewport3D: React.FC = () => {
   const setSimSpeed = useGameStore((s) => s.setSimSpeed);
 
   const quotaPct = Math.min(100, Math.round((hud.kills / Math.max(1, hud.killQuota)) * 100));
-  const hpPct = Math.max(0, Math.min(100, Math.round((hud.heroHp / Math.max(1, hud.heroMaxHp)) * 100)));
-  const bossPct = hud.bossMaxHp > 0 ? Math.max(0, Math.round((hud.bossHp / hud.bossMaxHp) * 100)) : 0;
+  const hpPct = Math.max(
+    0,
+    Math.min(100, Math.round((hud.heroHp / Math.max(1, hud.heroMaxHp)) * 100)),
+  );
+  const bossPct =
+    hud.bossMaxHp > 0 ? Math.max(0, Math.round((hud.bossHp / hud.bossMaxHp) * 100)) : 0;
 
   return (
     <div className="relative w-full h-[54%] min-h-[290px] bg-[#090b10] border-b border-slate-800/80 overflow-hidden select-none">
@@ -269,11 +312,7 @@ export const Viewport3D: React.FC = () => {
           <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-200 ${
-                hud.bossDefeated
-                  ? 'bg-sky-400'
-                  : hud.bossSpawned
-                    ? 'bg-rose-500'
-                    : 'bg-amber-400'
+                hud.bossDefeated ? 'bg-sky-400' : hud.bossSpawned ? 'bg-rose-500' : 'bg-amber-400'
               }`}
               style={{ width: `${hud.bossSpawned ? 100 : quotaPct}%` }}
             />
@@ -303,7 +342,11 @@ export const Viewport3D: React.FC = () => {
             title={paused ? 'Resume Simulation' : 'Pause Simulation'}
             className="px-2 py-1.5 rounded-md bg-slate-950/85 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs flex items-center gap-1 transition cursor-pointer"
           >
-            {paused ? <Play className="w-3.5 h-3.5 text-emerald-400" /> : <Pause className="w-3.5 h-3.5" />}
+            {paused ? (
+              <Play className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Pause className="w-3.5 h-3.5" />
+            )}
           </button>
           <div className="flex bg-slate-950/85 border border-slate-700/80 rounded-md overflow-hidden text-[11px] font-mono">
             {([1, 2, 4] as const).map((spd) => (

@@ -84,7 +84,8 @@ describe('simulation worker driver', () => {
 
   it('marks a replaced encounter without advancing its revision on normal ticks', () => {
     const { driver, events, advance } = harness();
-    const latestRevision = () => events.filter(event => event.type === 'render').at(-1)?.frame.encounterRevision;
+    const latestRevision = () =>
+      events.filter((event) => event.type === 'render').at(-1)?.frame.encounterRevision;
     const initial = latestRevision();
     advance(100);
     expect(latestRevision()).toBe(initial);

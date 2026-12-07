@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Check, CircuitBoard, Lock, Sparkles, Swords, Users } from 'lucide-react';
 import { PARAGON_NODES, type ParagonNodeDef } from '../../engine/data';
-import { getParagonNodeCost, getParagonNodeStatus, hasParagonPrerequisite } from '../../engine/stats';
+import {
+  getParagonNodeCost,
+  getParagonNodeStatus,
+  hasParagonPrerequisite,
+} from '../../engine/stats';
 import type { GameState, ParagonNodeId } from '../../engine/types';
 
 const branches = [
@@ -100,21 +104,29 @@ export function ParagonTree({
           <Sparkles aria-hidden="true" className="size-4 text-amber-400" /> Permanent Paragon Tree
         </h3>
         <div className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 font-mono text-xs text-amber-300">
-          Available Paragon: <strong aria-live="polite">{progress.paragonPoints.toLocaleString()}</strong>
+          Available Paragon:{' '}
+          <strong aria-live="polite">{progress.paragonPoints.toLocaleString()}</strong>
         </div>
       </div>
 
       <div className="grid gap-3 @min-[46rem]:grid-cols-3 @min-[46rem]:items-start">
         {branches.map(({ category, title, icon: Icon }) => {
-          const nodes = PARAGON_NODES
-            .filter((node) => node.category === category)
-            .sort((a, b) => positions[a.id].row - positions[b.id].row);
+          const nodes = PARAGON_NODES.filter((node) => node.category === category).sort(
+            (a, b) => positions[a.id].row - positions[b.id].row,
+          );
           const selected = nodes.find((node) => node.id === selectedId);
           const rows = Math.max(...nodes.map((node) => positions[node.id].row));
 
           return (
-            <section key={category} aria-labelledby={`paragon-${category}`} className="min-w-0 rounded-lg border border-slate-700/60 bg-slate-950/60 p-3">
-              <h4 id={`paragon-${category}`} className="flex items-center gap-2 text-xs font-semibold tracking-wider text-indigo-200 uppercase">
+            <section
+              key={category}
+              aria-labelledby={`paragon-${category}`}
+              className="min-w-0 rounded-lg border border-slate-700/60 bg-slate-950/60 p-3"
+            >
+              <h4
+                id={`paragon-${category}`}
+                className="flex items-center gap-2 text-xs font-semibold tracking-wider text-indigo-200 uppercase"
+              >
                 <Icon aria-hidden="true" className="size-4 text-indigo-300" /> {title}
               </h4>
               <div className="relative mt-2 grid auto-rows-[5.5rem] grid-cols-4">
@@ -162,12 +174,18 @@ export function ParagonTree({
                         isSelected ? 'border-amber-400' : 'border-slate-700 hover:border-indigo-300'
                       }`}
                     >
-                      <span className="text-xs leading-tight font-semibold text-slate-100">{node.name}</span>
-                      <span className={`flex flex-wrap items-center justify-center gap-x-1.5 text-[10px] ${statusColors[status]}`}>
+                      <span className="text-xs leading-tight font-semibold text-slate-100">
+                        {node.name}
+                      </span>
+                      <span
+                        className={`flex flex-wrap items-center justify-center gap-x-1.5 text-[10px] ${statusColors[status]}`}
+                      >
                         {status === 'locked' && <Lock aria-hidden="true" className="size-2.5" />}
                         {status === 'maxed' && <Check aria-hidden="true" className="size-2.5" />}
                         {statusLabels[status]}
-                        <span className="font-mono">{rank}/{node.maxRank}</span>
+                        <span className="font-mono">
+                          {rank}/{node.maxRank}
+                        </span>
                       </span>
                     </button>
                   );

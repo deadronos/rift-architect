@@ -14,9 +14,14 @@ function createEncounter() {
   world.hero.x = 0;
   world.hero.z = 0;
   world.hero.attackCooldown = 50;
-  state.gambits = [{
-    ...state.gambits[0], enabled: true, skillId: 'whirlwind', conditionId: 'always',
-  }];
+  state.gambits = [
+    {
+      ...state.gambits[0],
+      enabled: true,
+      skillId: 'whirlwind',
+      conditionId: 'always',
+    },
+  ];
   return { state, world };
 }
 
@@ -32,8 +37,12 @@ describe('combat feedback snapshots', () => {
     ]);
     const [eliteHit, bossHit] = frame.world.damageNumbers;
     expect(bossHit.id).toBeGreaterThan(eliteHit.id);
-    expect(frame.world.enemies[0]).toMatchObject({ kind: 'elite', hp: 10000 - eliteHit.damage, maxHp: 10000 });
-    expect(frame.world.enemies.map(enemy => enemy.kind)).not.toContain('boss');
+    expect(frame.world.enemies[0]).toMatchObject({
+      kind: 'elite',
+      hp: 10000 - eliteHit.damage,
+      maxHp: 10000,
+    });
+    expect(frame.world.enemies.map((enemy) => enemy.kind)).not.toContain('boss');
   });
 
   it('publishes the extra targets hit by a triggered Frost Nova', () => {
@@ -51,8 +60,10 @@ describe('combat feedback snapshots', () => {
     stepSimulation(state, world, () => 0);
     const frame = buildRenderFrame(state, world);
     expect(frame.world.vfx).toContainEqual(expect.objectContaining({ kind: 'frost_nova' }));
-    expect(frame.world.damageNumbers.map(hit => [hit.enemyKind, hit.crit])).toEqual([
-      ['elite', true], ['elite', true], ['boss', true],
+    expect(frame.world.damageNumbers.map((hit) => [hit.enemyKind, hit.crit])).toEqual([
+      ['elite', true],
+      ['elite', true],
+      ['boss', true],
     ]);
   });
 

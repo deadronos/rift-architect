@@ -43,15 +43,19 @@ describe('Paragon purchases', () => {
   });
 
   it('preserves old purchases and class unlocks without granting prerequisite ranks', () => {
-    const state = importSaveString(btoa(JSON.stringify({
-      v: 1,
-      state: {
-        floor: 50,
-        maxFloorThisSeason: 50,
-        paragonPoints: 20,
-        paragonRanks: { extra_skill_slot: 1, unlock_shadowblade: 1 },
-      },
-    })));
+    const state = importSaveString(
+      btoa(
+        JSON.stringify({
+          v: 1,
+          state: {
+            floor: 50,
+            maxFloorThisSeason: 50,
+            paragonPoints: 20,
+            paragonRanks: { extra_skill_slot: 1, unlock_shadowblade: 1 },
+          },
+        }),
+      ),
+    );
     expect(getMaxGambitSlots(state)).toBe(4);
     expect(state.paragonRanks.filter_logic_gate).toBe(0);
     expect(state.paragonRanks.starting_shards).toBe(0);

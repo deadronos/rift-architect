@@ -68,7 +68,11 @@ export function buildRenderFrame(state: GameState, world: SimWorld, encounterRev
     paused: state.paused,
     simSpeed: state.simSpeed,
     world: {
-      floorData: { props: floorData.props, bossDefeated: floorData.bossDefeated, portalPos: floorData.portalPos },
+      floorData: {
+        props: floorData.props,
+        bossDefeated: floorData.bossDefeated,
+        portalPos: floorData.portalPos,
+      },
       hero: {
         ...movingPosition(hero),
         facing: hero.facing,
@@ -97,10 +101,20 @@ export function buildRenderFrame(state: GameState, world: SimWorld, encounterRev
         rarity: drop.rarity,
       })),
       telegraphs: world.telegraphs.map(({ x, z, color, radius, elapsedTicks, durationTicks }) => ({
-        x, z, color, radius, elapsedTicks, durationTicks,
+        x,
+        z,
+        color,
+        radius,
+        elapsedTicks,
+        durationTicks,
       })),
       vfx: world.vfx.map(({ x, z, kind, radius, ttlTicks, maxTicks }) => ({
-        x, z, kind, radius, ttlTicks, maxTicks,
+        x,
+        z,
+        kind,
+        radius,
+        ttlTicks,
+        maxTicks,
       })),
     },
   };

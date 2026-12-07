@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, Lock, RotateCcw } from 'lucide-react';
-import {
-  HERO_CLASSES,
-  PRESTIGE_UNLOCK_FLOOR,
-  RARITY_META,
-} from '../../engine/data';
+import { HERO_CLASSES, PRESTIGE_UNLOCK_FLOOR, RARITY_META } from '../../engine/data';
 import { computeParagonYield } from '../../engine/stats';
 import { HeroClassId } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
@@ -30,15 +26,16 @@ export const ParagonTab: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-sm font-bold text-indigo-200 flex items-center gap-2">
-                <Crown className="w-4 h-4 text-amber-400" /> New Season Prestige (Season {gameState.season})
+                <Crown className="w-4 h-4 text-amber-400" /> New Season Prestige (Season{' '}
+                {gameState.season})
               </h3>
               <span className="text-xs font-mono text-amber-300">
                 Max Floor: {gameState.maxFloorThisSeason} / {PRESTIGE_UNLOCK_FLOOR}
               </span>
             </div>
             <p className="text-xs text-slate-400 mb-3">
-              Unlocks after reaching Floor 50. Resets Hero level, floor, and inventory in exchange for
-              permanent Paragon Points:{' '}
+              Unlocks after reaching Floor 50. Resets Hero level, floor, and inventory in exchange
+              for permanent Paragon Points:{' '}
               <span className="font-mono text-indigo-300">⌊(MaxFloor − 40)^1.5⌋</span>.
             </p>
 
@@ -50,7 +47,8 @@ export const ParagonTab: React.FC = () => {
               <div className="grid grid-cols-3 gap-2">
                 {(Object.keys(HERO_CLASSES) as HeroClassId[]).map((cid) => {
                   const cls = HERO_CLASSES[cid];
-                  const unlocked = !cls.unlockNode || (gameState.paragonRanks[cls.unlockNode] ?? 0) > 0;
+                  const unlocked =
+                    !cls.unlockNode || (gameState.paragonRanks[cls.unlockNode] ?? 0) > 0;
                   return (
                     <button
                       key={cid}
@@ -105,7 +103,9 @@ export const ParagonTab: React.FC = () => {
               <div
                 className={`rounded-lg border p-3 ${RARITY_META[gameState.heirloomItem.rarity].border} ${RARITY_META[gameState.heirloomItem.rarity].bg}`}
               >
-                <div className={`text-xs font-bold ${RARITY_META[gameState.heirloomItem.rarity].color}`}>
+                <div
+                  className={`text-xs font-bold ${RARITY_META[gameState.heirloomItem.rarity].color}`}
+                >
                   ★ {gameState.heirloomItem.name}
                 </div>
                 <div className="text-[10px] text-slate-400 capitalize mb-1.5">

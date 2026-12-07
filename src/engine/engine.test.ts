@@ -79,7 +79,7 @@ describe('Rift Architect — 3-Tier Loot Filter', () => {
 
     const commonItem = generateItem(5, 0, { forcedRarity: 'common', rng: mulberry32(1) });
     expect(evaluateLootFilter(commonItem, state.lootFilter, state.equipment, 10).action).toBe(
-      'salvage'
+      'salvage',
     );
 
     const matchingRare = {
@@ -95,7 +95,7 @@ describe('Rift Architect — 3-Tier Loot Filter', () => {
       ],
     };
     expect(evaluateLootFilter(matchingRare, state.lootFilter, state.equipment, 10).action).toBe(
-      'keep'
+      'keep',
     );
   });
 
@@ -200,9 +200,30 @@ describe('Rift Architect — Headless 10 Hz Simulation & Meta Loop', () => {
   it('computes analytical Offline Progress when 3 certified clears exist', () => {
     const state = createInitialGameState();
     state.certifiedClears = [
-      { floor: 5, durationSeconds: 20, xpGained: 300, salvageGained: 40, riftShardsGained: 20, itemsDropped: 5 },
-      { floor: 6, durationSeconds: 22, xpGained: 350, salvageGained: 45, riftShardsGained: 22, itemsDropped: 5 },
-      { floor: 7, durationSeconds: 24, xpGained: 400, salvageGained: 50, riftShardsGained: 24, itemsDropped: 6 },
+      {
+        floor: 5,
+        durationSeconds: 20,
+        xpGained: 300,
+        salvageGained: 40,
+        riftShardsGained: 20,
+        itemsDropped: 5,
+      },
+      {
+        floor: 6,
+        durationSeconds: 22,
+        xpGained: 350,
+        salvageGained: 45,
+        riftShardsGained: 22,
+        itemsDropped: 5,
+      },
+      {
+        floor: 7,
+        durationSeconds: 24,
+        xpGained: 400,
+        salvageGained: 50,
+        riftShardsGained: 24,
+        itemsDropped: 6,
+      },
     ];
     const report = computeOfflineProgress(state, 3600, mulberry32(99));
     expect(report).not.toBeNull();

@@ -9,7 +9,15 @@ const DRIFT_PIXELS = 32;
 const LABEL_FONT = ['bold 15px system-ui', 'bold 19px system-ui'];
 const LABEL_COLUMNS = [0, -1, 1, -2, 2];
 const EMPTY_SLOT = {
-  endsAt: 0, x: 0, y: 0, z: 0, offsetX: 0, offsetY: 0, text: '', width: 0, crit: false,
+  endsAt: 0,
+  x: 0,
+  y: 0,
+  z: 0,
+  offsetX: 0,
+  offsetY: 0,
+  text: '',
+  width: 0,
+  crit: false,
 };
 type LabelSlot = typeof EMPTY_SLOT;
 
@@ -33,15 +41,18 @@ function placeLabel(
       label.offsetY = row * baselineGap;
       const labelX = x + label.offsetX;
       const labelY = y - label.offsetY;
-      if (labelX - label.width / 2 < 0 || labelX + label.width / 2 > width || labelY < baselineGap) continue;
-      const overlaps = slots.some(other => {
+      if (labelX - label.width / 2 < 0 || labelX + label.width / 2 > width || labelY < baselineGap)
+        continue;
+      const overlaps = slots.some((other) => {
         if (other === label || other.endsAt <= now) return false;
         anchor.set(other.x, other.y, other.z).project(camera);
         const otherX = (anchor.x + 1) * width * 0.5 + other.offsetX;
         const rise = (1 - (other.endsAt - now) / FLOAT_SECONDS) * DRIFT_PIXELS;
         const otherY = (1 - anchor.y) * height * 0.5 - other.offsetY - rise;
-        return Math.abs(labelX - otherX) < (label.width + other.width) / 2 + 4
-          && Math.abs(labelY - otherY) < baselineGap;
+        return (
+          Math.abs(labelX - otherX) < (label.width + other.width) / 2 + 4 &&
+          Math.abs(labelY - otherY) < baselineGap
+        );
       });
       if (!overlaps) return;
     }
@@ -52,9 +63,12 @@ function placeLabel(
 
 function floatingHeight(kind: DamageNumber['enemyKind']) {
   switch (kind) {
-    case 'boss': return 3.2;
-    case 'elite': return 2.1;
-    default: return 1.65;
+    case 'boss':
+      return 3.2;
+    case 'elite':
+      return 2.1;
+    default:
+      return 1.65;
   }
 }
 
@@ -67,14 +81,17 @@ export function CombatFeedback({
   overlay: RefObject<HTMLCanvasElement | null>;
   ecoMode: boolean;
 }) {
-  const view = useMemo(() => ({
-    anchor: new Vector3(),
-    slots: Array.from({ length: MAX_DAMAGE_NUMBERS }, () => ({ ...EMPTY_SLOT })),
-    nextSlot: 0,
-    lastId: 0,
-    connectionVersion: -1,
-    encounterRevision: -1,
-  }), []);
+  const view = useMemo(
+    () => ({
+      anchor: new Vector3(),
+      slots: Array.from({ length: MAX_DAMAGE_NUMBERS }, () => ({ ...EMPTY_SLOT })),
+      nextSlot: 0,
+      lastId: 0,
+      connectionVersion: -1,
+      encounterRevision: -1,
+    }),
+    [],
+  );
 
   useLayoutEffect(() => {
     if (!ecoMode) return;
@@ -101,7 +118,10 @@ export function CombatFeedback({
 
     const connectionVersion = getRenderConnectionVersion();
     const { world, encounterRevision } = getRenderFrame();
-    if (connectionVersion !== view.connectionVersion || encounterRevision !== view.encounterRevision) {
+    if (
+      connectionVersion !== view.connectionVersion ||
+      encounterRevision !== view.encounterRevision
+    ) {
       view.encounterRevision = encounterRevision;
       view.connectionVersion = connectionVersion;
       view.lastId = 0;
@@ -129,11 +149,13 @@ export function CombatFeedback({
     for (const enemy of world.enemies) {
       if (enemy.kind !== 'elite' && enemy.kind !== 'boss') continue;
       const boss = enemy.kind === 'boss';
-      view.anchor.set(
-        MathUtils.lerp(enemy.prevX, enemy.x, alpha),
-        boss ? 2.93 : 1.82,
-        MathUtils.lerp(enemy.prevZ, enemy.z, alpha),
-      ).project(camera);
+      view.anchor
+        .set(
+          MathUtils.lerp(enemy.prevX, enemy.x, alpha),
+          boss ? 2.93 : 1.82,
+          MathUtils.lerp(enemy.prevZ, enemy.z, alpha),
+        )
+        .project(camera);
       const x = (view.anchor.x + 1) * width * 0.5;
       const y = (1 - view.anchor.y) * height * 0.5;
       const barWidth = boss ? 52 : 34;
@@ -166,7 +188,8 @@ export function CombatFeedback({
         const remaining = (slot.endsAt - now) / FLOAT_SECONDS;
         view.anchor.set(slot.x, slot.y, slot.z).project(camera);
         const x = (view.anchor.x + 1) * width * 0.5 + slot.offsetX;
-        const y = (1 - view.anchor.y) * height * 0.5 - slot.offsetY - (1 - remaining) * DRIFT_PIXELS;
+        const y =
+          (1 - view.anchor.y) * height * 0.5 - slot.offsetY - (1 - remaining) * DRIFT_PIXELS;
         context.globalAlpha = Math.min(1, remaining * 3);
         context.strokeText(slot.text, x, y);
         context.fillText(slot.text, x, y);

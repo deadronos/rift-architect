@@ -56,11 +56,15 @@ export function wallHitTime(start: Vec2, end: Vec2, bounds: Vec2): number {
 }
 
 export function sweepMove(
-  floor: DungeonFloor, start: Vec2, end: Vec2, radius: number, bodies: Circle[]
+  floor: DungeonFloor,
+  start: Vec2,
+  end: Vec2,
+  radius: number,
+  bodies: Circle[],
 ): Vec2 {
   let first = Math.min(
     wallHitTime(start, end, roomBounds(floor, radius)),
-    pillarHitTime(floor, start, end, radius)
+    pillarHitTime(floor, start, end, radius),
   );
   for (const body of bodies) {
     first = Math.min(first, circleHitTime(start, end, body, radius + body.radius));
@@ -75,22 +79,28 @@ export function sweepMove(
 }
 
 export function findSpawn(
-  floor: DungeonFloor, preferred: Vec2, radius: number, bodies: Circle[]
+  floor: DungeonFloor,
+  preferred: Vec2,
+  radius: number,
+  bodies: Circle[],
 ): Vec2 | undefined {
   const bounds = roomBounds(floor, radius);
   const x = Math.max(-bounds.x, Math.min(bounds.x, preferred.x));
   const z = Math.max(-bounds.z, Math.min(bounds.z, preferred.z));
   const fits = (point: Vec2) =>
-    Math.abs(point.x) <= bounds.x && Math.abs(point.z) <= bounds.z &&
+    Math.abs(point.x) <= bounds.x &&
+    Math.abs(point.z) <= bounds.z &&
     pillarHitTime(floor, point, point, radius + SKIN) === NO_HIT &&
-    bodies.every(body => Math.hypot(point.x - body.x, point.z - body.z) >= radius + body.radius + SKIN);
+    bodies.every(
+      (body) => Math.hypot(point.x - body.x, point.z - body.z) >= radius + body.radius + SKIN,
+    );
 
   if (fits({ x, z })) return { x, z };
   const maxDistance = Math.hypot(bounds.x + Math.abs(x), bounds.z + Math.abs(z));
   for (let distance = 0.5; distance <= maxDistance; distance += 0.5) {
-    const samples = Math.ceil(2 * Math.PI * distance / 0.5);
+    const samples = Math.ceil((2 * Math.PI * distance) / 0.5);
     for (let i = 0; i < samples; i++) {
-      const angle = 2 * Math.PI * i / samples;
+      const angle = (2 * Math.PI * i) / samples;
       const point = { x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance };
       if (fits(point)) return point;
     }
@@ -122,10 +132,16 @@ function waypointGraph(floor: DungeonFloor, radius: number): WaypointGraph {
   for (const prop of floor.props) {
     if (prop.kind !== 'pillar') continue;
     for (let i = 0; i < WAYPOINTS_PER_PILLAR; i++) {
-      const angle = 2 * Math.PI * i / WAYPOINTS_PER_PILLAR;
-      const point = { x: prop.x + Math.cos(angle) * ringRadius, z: prop.z + Math.sin(angle) * ringRadius };
-      if (Math.abs(point.x) <= bounds.x && Math.abs(point.z) <= bounds.z &&
-          pillarHitTime(floor, point, point, radius) === NO_HIT) {
+      const angle = (2 * Math.PI * i) / WAYPOINTS_PER_PILLAR;
+      const point = {
+        x: prop.x + Math.cos(angle) * ringRadius,
+        z: prop.z + Math.sin(angle) * ringRadius,
+      };
+      if (
+        Math.abs(point.x) <= bounds.x &&
+        Math.abs(point.z) <= bounds.z &&
+        pillarHitTime(floor, point, point, radius) === NO_HIT
+      ) {
         nodes.push(point);
       }
     }
@@ -148,9 +164,11 @@ function nextWaypoint(floor: DungeonFloor, start: Vec2, target: Vec2, radius: nu
   if (pillarHitTime(floor, start, target, radius) === NO_HIT) return target;
 
   const { nodes, edges } = waypointGraph(floor, radius);
-  const distances = nodes.map(node => pillarHitTime(floor, node, target, radius) === NO_HIT
-    ? Math.hypot(node.x - target.x, node.z - target.z)
-    : NO_HIT);
+  const distances = nodes.map((node) =>
+    pillarHitTime(floor, node, target, radius) === NO_HIT
+      ? Math.hypot(node.x - target.x, node.z - target.z)
+      : NO_HIT,
+  );
   const visited = nodes.map(() => false);
   let optimalDistance = NO_HIT;
   let waypoint = target;
@@ -170,8 +188,11 @@ function nextWaypoint(floor: DungeonFloor, start: Vec2, target: Vec2, radius: nu
     const node = nodes[next];
     const fromStart = Math.hypot(node.x - start.x, node.z - start.z);
     // When already at a waypoint, take its outgoing edge instead of selecting it again.
-    if (fromStart > SKIN && fromStart + shortest < optimalDistance &&
-        pillarHitTime(floor, start, node, radius) === NO_HIT) {
+    if (
+      fromStart > SKIN &&
+      fromStart + shortest < optimalDistance &&
+      pillarHitTime(floor, start, node, radius) === NO_HIT
+    ) {
       optimalDistance = fromStart + shortest;
       waypoint = node;
     }
@@ -183,7 +204,12 @@ function nextWaypoint(floor: DungeonFloor, start: Vec2, target: Vec2, radius: nu
 }
 
 export function walkToward(
-  floor: DungeonFloor, start: Vec2, target: Vec2, radius: number, distance: number, bodies: Circle[]
+  floor: DungeonFloor,
+  start: Vec2,
+  target: Vec2,
+  radius: number,
+  distance: number,
+  bodies: Circle[],
 ): Vec2 {
   const bounds = roomBounds(floor, radius);
   const reachableTarget = {
@@ -197,16 +223,30 @@ export function walkToward(
   if (step <= SKIN) return start;
 
   const heading = Math.atan2(dz, dx);
-  const move = (offset: number) => sweepMove(floor, start, {
-    x: start.x + Math.cos(heading + offset) * step,
-    z: start.z + Math.sin(heading + offset) * step,
-  }, radius, bodies);
+  const move = (offset: number) =>
+    sweepMove(
+      floor,
+      start,
+      {
+        x: start.x + Math.cos(heading + offset) * step,
+        z: start.z + Math.sin(heading + offset) * step,
+      },
+      radius,
+      bodies,
+    );
   let best = move(0);
   let progress = Math.hypot(best.x - start.x, best.z - start.z);
   if (progress >= step - SKIN) return best;
 
   // Nearby units move independently. Try short detours without replanning the static route.
-  for (const offset of [Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2]) {
+  for (const offset of [
+    Math.PI / 6,
+    -Math.PI / 6,
+    Math.PI / 3,
+    -Math.PI / 3,
+    Math.PI / 2,
+    -Math.PI / 2,
+  ]) {
     const point = move(offset);
     const traveled = Math.hypot(point.x - start.x, point.z - start.z);
     const score = traveled * (1 - 0.25 * Math.abs(offset));

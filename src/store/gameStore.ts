@@ -10,7 +10,11 @@ import {
   type SimulationCommand,
   type SimulationEvent,
 } from '../engine/simulationDriver';
-import { buildHudSnapshot, buildRenderFrame, type FloorHudSnapshot } from '../engine/simulationPresentation';
+import {
+  buildHudSnapshot,
+  buildRenderFrame,
+  type FloorHudSnapshot,
+} from '../engine/simulationPresentation';
 import { computeHeroStats } from '../engine/stats';
 import type { GameState, HeroDerivedStats, OfflineReport } from '../engine/types';
 
@@ -35,7 +39,9 @@ export function getRenderConnectionVersion(): number {
 
 export function getRenderAlpha(): number {
   const { frame, receivedAt } = presentation;
-  return frame.paused ? 1 : Math.min(1, (performance.now() - receivedAt) / (TICK_MS / frame.simSpeed));
+  return frame.paused
+    ? 1
+    : Math.min(1, (performance.now() - receivedAt) / (TICK_MS / frame.simSpeed));
 }
 
 type SaveImportResult = { ok: true } | { ok: false; error: string };
@@ -63,7 +69,8 @@ type SaveRequest =
 let connection: SimulationConnection | undefined;
 let checkpoint: Checkpoint | undefined;
 let pendingMutations = loaded?.pendingMutations ?? [];
-let nextRequestId = pendingMutations.reduce((id, mutation) => Math.max(id, mutation.mutationId), 0) + 1;
+let nextRequestId =
+  pendingMutations.reduce((id, mutation) => Math.max(id, mutation.mutationId), 0) + 1;
 const saveRequests = new Map<number, SaveRequest>();
 
 function sendMutation(active: SimulationConnection, mutation: SavedMutation) {
@@ -152,7 +159,9 @@ function receive(event: SimulationEvent) {
       break;
     case 'checkpoint':
       checkpoint = event;
-      pendingMutations = pendingMutations.filter((mutation) => mutation.mutationId > event.appliedMutationId);
+      pendingMutations = pendingMutations.filter(
+        (mutation) => mutation.mutationId > event.appliedMutationId,
+      );
       if (event.save) writeCheckpoint();
       useGameStore.setState({ gameState: event.state, stats: event.stats, hud: event.hud });
       break;
@@ -184,7 +193,8 @@ function receive(event: SimulationEvent) {
 function cancelSaveRequests(recoverMutations = false) {
   const error = 'Simulation connection was interrupted.';
   for (const [id, request] of saveRequests) {
-    if (recoverMutations && pendingMutations.some((mutation) => mutation.mutationId === id)) continue;
+    if (recoverMutations && pendingMutations.some((mutation) => mutation.mutationId === id))
+      continue;
     if (request.type === 'export') request.reject(new Error(error));
     else request.resolve({ ok: false, error });
     saveRequests.delete(id);
@@ -196,7 +206,9 @@ function createLocalConnection(): SimulationConnection {
   let closed = false;
   const driver = createScheduledSimulation((event) => {
     const message = structuredClone(event);
-    queueMicrotask(() => { if (!closed) receive(message); });
+    queueMicrotask(() => {
+      if (!closed) receive(message);
+    });
   });
   return {
     send: (command) => driver.receive(structuredClone(command)),
@@ -218,7 +230,7 @@ function initialize(active: SimulationConnection) {
     state: checkpoint?.state ?? initialState,
     elapsedSeconds: checkpoint
       ? Math.max(0, (Date.now() - checkpoint.savedAt) / 1000)
-      : loaded?.elapsedSeconds ?? 0,
+      : (loaded?.elapsedSeconds ?? 0),
     visible: !document.hidden,
     appliedMutationId: checkpoint?.appliedMutationId,
     pendingMutations,
@@ -229,7 +241,9 @@ export function startSimulationLoop(): () => void {
   if (connection) return () => {};
 
   try {
-    const worker = new Worker(new URL('../engine/simulation.worker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('../engine/simulation.worker.ts', import.meta.url), {
+      type: 'module',
+    });
     const workerConnection: SimulationConnection = {
       send: (command) => worker.postMessage(command),
       close: () => {

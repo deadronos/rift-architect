@@ -24,8 +24,13 @@ const skillColors = {
   execute: '#f43f5e',
 };
 
-const capacity = projectile.count * MAX_PROJECTILES + (projectile.count + beam.count) * MAX_LOOT
-  + telegraph.count * MAX_TELEGRAPHS + skillRing.count * MAX_VFX + portalRing.count + 3 * barrierRing.count;
+const capacity =
+  projectile.count * MAX_PROJECTILES +
+  (projectile.count + beam.count) * MAX_LOOT +
+  telegraph.count * MAX_TELEGRAPHS +
+  skillRing.count * MAX_VFX +
+  portalRing.count +
+  3 * barrierRing.count;
 
 export function DungeonEffects() {
   const mesh = useRef<THREE.Mesh>(null);
@@ -73,7 +78,9 @@ export function DungeonEffects() {
     for (const drop of world.groundLoot) {
       if (lootCount >= MAX_LOOT) break;
       if (drop.collected) continue;
-      const beamHeight = { unique: 4.6, epic: 3.4, rare: 2.4, magic: 1.3, common: 1.3 }[drop.rarity];
+      const beamHeight = { unique: 4.6, epic: 3.4, rare: 2.4, magic: 1.3, common: 1.3 }[
+        drop.rarity
+      ];
       const beamWidth = drop.rarity === 'unique' ? 1.5 : 1;
       color.set(RARITY_META[drop.rarity].hex);
 
@@ -95,16 +102,22 @@ export function DungeonEffects() {
     transform.scale.setScalar(1);
     for (let i = 0; i < Math.min(world.projectiles.length, MAX_PROJECTILES); i++) {
       const p = world.projectiles[i];
-      transform.position.set(THREE.MathUtils.lerp(p.prevX, p.x, alpha), 0.75,
-        THREE.MathUtils.lerp(p.prevZ, p.z, alpha));
+      transform.position.set(
+        THREE.MathUtils.lerp(p.prevX, p.x, alpha),
+        0.75,
+        THREE.MathUtils.lerp(p.prevZ, p.z, alpha),
+      );
       transform.updateMatrix();
       batch.append(projectile, transform.matrix, color.set(p.color));
     }
 
     const { hero } = world;
     if (hero.barrier > 0) {
-      transform.position.set(THREE.MathUtils.lerp(hero.prevX, hero.x, alpha), 0.85,
-        THREE.MathUtils.lerp(hero.prevZ, hero.z, alpha));
+      transform.position.set(
+        THREE.MathUtils.lerp(hero.prevX, hero.x, alpha),
+        0.85,
+        THREE.MathUtils.lerp(hero.prevZ, hero.z, alpha),
+      );
       color.set('#38bdf8');
       transform.updateMatrix();
       batch.append(barrierRing, transform.matrix, color, 0.48);

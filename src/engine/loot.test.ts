@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CRAFTING_COSTS } from './data';
 import { evaluateLootFilter, generateItem, processDroppedItem, reforgeItem } from './loot';
-import { exportSaveString, importSaveString, loadFromLocalStorage, saveToLocalStorage } from './persistence';
+import {
+  exportSaveString,
+  importSaveString,
+  loadFromLocalStorage,
+  saveToLocalStorage,
+} from './persistence';
 import { createPlayerActionHandler, type PlayerAction } from './playerActions';
 import { createInitialGameState, createSimWorld } from './simulation';
 import { createSimulationDriver, type Checkpoint, type SavedMutation } from './simulationDriver';
@@ -41,7 +46,8 @@ describe('Tier 2 keep exceptions', () => {
       { ...legacyRule, id: 'second-match', operator: 'or' },
     ];
     expect(evaluateLootFilter(item, state.lootFilter, state.equipment, state.level)).toMatchObject({
-      action: 'keep', matchedRule: { id: 'right-slot', number: 2 },
+      action: 'keep',
+      matchedRule: { id: 'right-slot', number: 2 },
     });
     expect(processDroppedItem(state, item)).toMatchObject({ outcome: 'kept' });
     expect(state.inventory).toContain(item);
@@ -109,7 +115,9 @@ describe('Tier 2 keep exceptions', () => {
     for (const patch of [{ slot: 'cape' }, { operator: 'xor' }]) {
       handle(['updateTier2Rule', 'legacy', patch] as unknown as PlayerAction);
     }
-    expect(state.lootFilter.tier2Rules).toEqual([{ ...legacyRule, slot: 'weapon', operator: 'or' }]);
+    expect(state.lootFilter.tier2Rules).toEqual([
+      { ...legacyRule, slot: 'weapon', operator: 'or' },
+    ]);
     handle(['updateTier2Rule', 'legacy', { slot: null }]);
     expect(state.lootFilter.tier2Rules[0].slot).toBeNull();
   });
@@ -126,7 +134,12 @@ describe('locked reforges', () => {
     const lockedIndex = stat === 'weaponDamage' ? 0 : 1;
     item.affixes[lockedIndex] = locked;
     const reforged = reforgeItem(item, () => 0.9, locked);
-    expect(reforged).toMatchObject({ id: item.id, slot: item.slot, rarity, itemLevel: item.itemLevel });
+    expect(reforged).toMatchObject({
+      id: item.id,
+      slot: item.slot,
+      rarity,
+      itemLevel: item.itemLevel,
+    });
     expect(reforged.affixes.filter((affix) => affix.stat === stat)).toEqual([locked]);
     expect(reforged.affixes[0].stat).toBe('weaponDamage');
     expect(new Set(reforged.affixes.map((affix) => affix.stat)).size).toBe(reforged.affixes.length);
@@ -146,30 +159,45 @@ describe('locked reforges', () => {
     expect(state.salvageShards).toBe(100);
   });
 
-  it.each([false, true])('charges only successful locked and full rerolls (equipped %s)', (equipped) => {
-    const state = createInitialGameState();
-    const item = generateItem(12, 0, { forcedRarity: 'rare', forcedSlot: 'weapon', rng: () => 0 });
-    if (equipped) state.equipment.weapon = item;
-    else state.inventory.push(item);
-    const getItem = () => equipped ? state.equipment.weapon : state.inventory[0];
-    const handle = createPlayerActionHandler({ state, world: createSimWorld(state) });
-    const locked = item.affixes[0];
-    state.salvageShards = CRAFTING_COSTS.reforgeWithLock - 1;
-    handle(['craftReforge', item.id, equipped, locked]);
-    expect(getItem()).toBe(item);
-    state.salvageShards = 100;
-    for (const malformed of [null, 0, [locked], { ...locked, value: locked.value + 1 }, { stat: 'unrolled', value: 5 }]) {
-      handle(['craftReforge', item.id, equipped, malformed] as unknown as PlayerAction);
-    }
-    expect(getItem()).toBe(item);
-    expect(state.salvageShards).toBe(100);
-    handle(['craftReforge', item.id, equipped, locked]);
-    expect(getItem()).not.toBe(item);
-    expect(getItem()?.affixes).toContainEqual(locked);
-    expect(state.salvageShards).toBe(100 - CRAFTING_COSTS.reforgeWithLock);
-    handle(['craftReforge', item.id, equipped]);
-    expect(state.salvageShards).toBe(100 - CRAFTING_COSTS.reforgeWithLock - CRAFTING_COSTS.reforgeRare);
-  });
+  it.each([false, true])(
+    'charges only successful locked and full rerolls (equipped %s)',
+    (equipped) => {
+      const state = createInitialGameState();
+      const item = generateItem(12, 0, {
+        forcedRarity: 'rare',
+        forcedSlot: 'weapon',
+        rng: () => 0,
+      });
+      if (equipped) state.equipment.weapon = item;
+      else state.inventory.push(item);
+      const getItem = () => (equipped ? state.equipment.weapon : state.inventory[0]);
+      const handle = createPlayerActionHandler({ state, world: createSimWorld(state) });
+      const locked = item.affixes[0];
+      state.salvageShards = CRAFTING_COSTS.reforgeWithLock - 1;
+      handle(['craftReforge', item.id, equipped, locked]);
+      expect(getItem()).toBe(item);
+      state.salvageShards = 100;
+      for (const malformed of [
+        null,
+        0,
+        [locked],
+        { ...locked, value: locked.value + 1 },
+        { stat: 'unrolled', value: 5 },
+      ]) {
+        handle(['craftReforge', item.id, equipped, malformed] as unknown as PlayerAction);
+      }
+      expect(getItem()).toBe(item);
+      expect(state.salvageShards).toBe(100);
+      handle(['craftReforge', item.id, equipped, locked]);
+      expect(getItem()).not.toBe(item);
+      expect(getItem()?.affixes).toContainEqual(locked);
+      expect(state.salvageShards).toBe(100 - CRAFTING_COSTS.reforgeWithLock);
+      handle(['craftReforge', item.id, equipped]);
+      expect(state.salvageShards).toBe(
+        100 - CRAFTING_COSTS.reforgeWithLock - CRAFTING_COSTS.reforgeRare,
+      );
+    },
+  );
 });
 
 describe('filter and crafting saves', () => {
@@ -180,20 +208,27 @@ describe('filter and crafting saves', () => {
   it('imports a legacy rule without changing how it matches', () => {
     const { state, item } = filterFixture();
     state.lootFilter.tier2Rules = [legacyRule];
-    const legacy = btoa(Array.from(
-      new TextEncoder().encode(JSON.stringify({ v: 1, savedAt: state.lastSavedAt, state })),
-      (byte) => String.fromCharCode(byte),
-    ).join(''));
+    const legacy = btoa(
+      Array.from(
+        new TextEncoder().encode(JSON.stringify({ v: 1, savedAt: state.lastSavedAt, state })),
+        (byte) => String.fromCharCode(byte),
+      ).join(''),
+    );
     const restored = importSaveString(legacy);
     expect(restored.lootFilter.tier2Rules).toEqual([legacyRule]);
     expect(processDroppedItem(restored, item).outcome).toBe('salvaged');
   });
 
-  it.each([{ slot: 'cape' }, { operator: 'xor' }])('rejects invalid rule options in saves (%j)', (invalidOptions) => {
-    const { state } = filterFixture();
-    state.lootFilter.tier2Rules = [Object.assign({ ...legacyRule }, invalidOptions)];
-    expect(() => importSaveString(exportSaveString(state))).toThrow('Invalid Rift Architect save string');
-  });
+  it.each([{ slot: 'cape' }, { operator: 'xor' }])(
+    'rejects invalid rule options in saves (%j)',
+    (invalidOptions) => {
+      const { state } = filterFixture();
+      state.lootFilter.tier2Rules = [Object.assign({ ...legacyRule }, invalidOptions)];
+      expect(() => importSaveString(exportSaveString(state))).toThrow(
+        'Invalid Rift Architect save string',
+      );
+    },
+  );
 
   it('replays journaled edits and locked crafts once, then round-trips the acknowledged checkpoint', () => {
     const { state, item } = filterFixture();
@@ -203,7 +238,11 @@ describe('filter and crafting saves', () => {
     state.lootFilter.tier2Rules = [{ ...legacyRule }];
     const { stat, value } = item.affixes[1];
     const pendingMutations: SavedMutation[] = [
-      { type: 'action', mutationId: 1, action: ['updateTier2Rule', 'legacy', { slot: 'weapon', operator: 'or' }] },
+      {
+        type: 'action',
+        mutationId: 1,
+        action: ['updateTier2Rule', 'legacy', { slot: 'weapon', operator: 'or' }],
+      },
       { type: 'action', mutationId: 2, action: ['craftReforge', item.id, false, { stat, value }] },
     ];
     const entries = new Map<string, string>();
@@ -225,7 +264,10 @@ describe('filter and crafting saves', () => {
     driver.receive({ type: 'init', ...loaded, visible: true });
     const checkpoint = checkpoints.at(-1)!;
     expect(checkpoint.appliedMutationId).toBe(2);
-    expect(checkpoint.state.lootFilter.tier2Rules[0]).toMatchObject({ slot: 'weapon', operator: 'or' });
+    expect(checkpoint.state.lootFilter.tier2Rules[0]).toMatchObject({
+      slot: 'weapon',
+      operator: 'or',
+    });
     expect(checkpoint.state.inventory[0].affixes).toContainEqual(item.affixes[1]);
     expect(checkpoint.state.salvageShards).toBe(100 - CRAFTING_COSTS.reforgeWithLock);
 
@@ -235,7 +277,9 @@ describe('filter and crafting saves', () => {
     saveToLocalStorage(checkpoint.state, checkpoint.savedAt);
     const acknowledged = loadFromLocalStorage()!;
     expect(acknowledged.pendingMutations).toBeUndefined();
-    expect(acknowledged.state.lootFilter.tier2Rules).toEqual(checkpoint.state.lootFilter.tier2Rules);
+    expect(acknowledged.state.lootFilter.tier2Rules).toEqual(
+      checkpoint.state.lootFilter.tier2Rules,
+    );
     expect(acknowledged.state.inventory[0].affixes).toEqual(checkpoint.state.inventory[0].affixes);
     expect(acknowledged.state.salvageShards).toBe(checkpoint.state.salvageShards);
   });

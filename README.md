@@ -21,9 +21,14 @@ npm run dev
 
 ## Scripts
 
+Use Node.js 22.12 or newer within the Node 22 LTS line to match CI.
+
 - `npm run dev` — Start the Vite dev server
 - `npm run build` — Type-check and build for production
 - `npm test` — Run headless simulation and formula unit tests (Vitest)
+- `npm run typecheck` — Check types with TypeScript
+- `npm run lint` — Run Oxlint
+- `npm run format` / `npm run format:check` — Apply or check Oxfmt formatting
 
 ## Deploying
 

@@ -26,7 +26,9 @@ export const RiftModsTab: React.FC = () => {
             <span className="text-xs font-semibold uppercase tracking-wider text-orange-300 flex items-center gap-1.5">
               <Flame className="w-4 h-4 text-orange-400" /> Streak Multiplier
             </span>
-            <span className="text-sm font-mono font-bold text-orange-300">+{streakPct}% Drop Qty</span>
+            <span className="text-sm font-mono font-bold text-orange-300">
+              +{streakPct}% Drop Qty
+            </span>
           </div>
           <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden mb-2">
             <div
@@ -46,7 +48,8 @@ export const RiftModsTab: React.FC = () => {
           </div>
           <p className="text-[11px] text-rose-200/80 leading-relaxed">
             If the Hero dies, they respawn at the start of the current floor, your{' '}
-            <strong>Streak resets to 0%</strong>, and <strong>all active Rift Modifiers are cleared</strong>.
+            <strong>Streak resets to 0%</strong>, and{' '}
+            <strong>all active Rift Modifiers are cleared</strong>.
           </p>
         </div>
       </div>
@@ -90,7 +93,9 @@ export const RiftModsTab: React.FC = () => {
                       ACTIVE
                     </span>
                   ) : (
-                    <span className="text-xs font-mono text-purple-300">{mod.cost} Rift Shards</span>
+                    <span className="text-xs font-mono text-purple-300">
+                      {mod.cost} Rift Shards
+                    </span>
                   )}
                 </div>
                 <div className="space-y-1 text-xs mb-3">

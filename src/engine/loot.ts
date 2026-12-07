@@ -93,7 +93,12 @@ function pick<T>(arr: T[], rng: () => number): T {
   return arr[Math.floor(rng() * arr.length) % arr.length];
 }
 
-export function rollAffixValue(stat: StatKey, itemLevel: number, rarity: Rarity, rng = Math.random): number {
+export function rollAffixValue(
+  stat: StatKey,
+  itemLevel: number,
+  rarity: Rarity,
+  rng = Math.random,
+): number {
   const mult = RARITY_MULT[rarity];
   const poly = Math.pow(Math.max(1, itemLevel), 1.32);
   const jitter = randRange(0.82, 1.18, rng);
@@ -128,7 +133,12 @@ export function formatAffixLabel(stat: StatKey, value: number): string {
   return `${sign}${value}${meta.suffix} ${meta.label}`;
 }
 
-export function rollRarity(magicFind: number, uniqueWeightMult = 1, isBoss = false, rng = Math.random): Rarity {
+export function rollRarity(
+  magicFind: number,
+  uniqueWeightMult = 1,
+  isBoss = false,
+  rng = Math.random,
+): Rarity {
   // Magic Find boosts rarity roll weight without inflating drop quantity
   const mfFactor = 1 + Math.max(0, magicFind) / 100;
   const wCommon = isBoss ? 0 : 100;
@@ -156,7 +166,7 @@ export function generateItem(
     isBoss?: boolean;
     rng?: () => number;
     lockedAffix?: Affix;
-  }
+  },
 ): Item {
   const rng = options?.rng ?? Math.random;
   const rarity =
@@ -177,10 +187,14 @@ export function generateItem(
     // Add 1 bonus random affix
     const extraStat = pick(
       GENERAL_AFFIX_POOL.filter((s) => !tpl.fixedStats.includes(s)),
-      rng
+      rng,
     );
     const extraVal = rollAffixValue(extraStat, itemLevel, 'unique', rng);
-    affixes.push({ stat: extraStat, value: extraVal, label: formatAffixLabel(extraStat, extraVal) });
+    affixes.push({
+      stat: extraStat,
+      value: extraVal,
+      label: formatAffixLabel(extraStat, extraVal),
+    });
 
     return {
       id: nextItemId(),
@@ -270,7 +284,7 @@ export function evaluateLootFilter(
   item: Item,
   filter: LootFilterConfig,
   equipment: GameState['equipment'],
-  heroLevel: number
+  heroLevel: number,
 ): FilterDecision {
   // Unique items are ALWAYS kept manually and NEVER auto-equipped or auto-salvaged
   if (item.rarity === 'unique') {
@@ -339,7 +353,7 @@ export function evaluateLootFilter(
 
 export function processDroppedItem(
   state: GameState,
-  item: Item
+  item: Item,
 ): { outcome: 'equipped' | 'kept' | 'salvaged' | 'lost'; salvageGain: number } {
   const decision = evaluateLootFilter(item, state.lootFilter, state.equipment, state.level);
 
@@ -355,7 +369,12 @@ export function processDroppedItem(
     state.equipment[item.slot] = item;
     if (previous) {
       // Salvage replaced item automatically if inventory full or Tier 1 would salvage it
-      const prevDecision = evaluateLootFilter(previous, state.lootFilter, state.equipment, state.level);
+      const prevDecision = evaluateLootFilter(
+        previous,
+        state.lootFilter,
+        state.equipment,
+        state.level,
+      );
       if (prevDecision.action === 'salvage' || state.inventory.length >= INVENTORY_CAPACITY) {
         const gain = getSalvageValue(previous);
         state.salvageShards += gain;
@@ -392,7 +411,8 @@ export function reforgeItem(item: Item, rng = Math.random, lockedAffix?: Affix):
 }
 
 export function upgradeItemRarity(item: Item, rng = Math.random): Item {
-  const nextRarity: Rarity = item.rarity === 'magic' ? 'rare' : item.rarity === 'rare' ? 'epic' : item.rarity;
+  const nextRarity: Rarity =
+    item.rarity === 'magic' ? 'rare' : item.rarity === 'rare' ? 'epic' : item.rarity;
   const regenerated = generateItem(item.itemLevel, 0, {
     forcedRarity: nextRarity,
     forcedSlot: item.slot,

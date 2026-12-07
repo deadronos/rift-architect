@@ -1,8 +1,9 @@
 import type { GameState } from './types';
 
 export function isClearedFloor(state: GameState, floor: number): boolean {
-  return Number.isSafeInteger(floor) && state.clearedFloorRanges.some(
-    ([first, last]) => floor >= first && floor <= last,
+  return (
+    Number.isSafeInteger(floor) &&
+    state.clearedFloorRanges.some(([first, last]) => floor >= first && floor <= last)
   );
 }
 
