@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { HERO_CLASSES, RARITY_META, RIFT_MODIFIERS } from '../engine/data';
-import { simRuntime, useGameStore } from '../store/gameStore';
+import { getRenderAlpha, getRenderFrame, useGameStore } from '../store/gameStore';
 import { Leaf, Pause, Play, Shield, Skull, Sparkles } from 'lucide-react';
 
 const MAX_MELEE_INSTANCES = 140;
@@ -69,7 +69,7 @@ function DungeonEnvironment() {
   }, [tiles, walls]);
 
   useFrame(({ clock }) => {
-    const props = simRuntime.world.floorData.props;
+    const { props, bossDefeated } = getRenderFrame().world.floorData;
     if (pillarRef.current) {
       for (let i = 0; i < 8; i++) {
         const p = props[i];
@@ -88,7 +88,7 @@ function DungeonEnvironment() {
     }
 
     if (portalRingRef.current) {
-      const open = simRuntime.world.floorData.bossDefeated;
+      const open = bossDefeated;
       const t = clock.getElapsedTime();
       portalRingRef.current.rotation.z = t * (open ? 2.4 : 0.4);
       const s = open ? 1.05 + Math.sin(t * 5) * 0.08 : 0.65;
@@ -163,8 +163,8 @@ function HeroMiniature() {
   const clsDef = HERO_CLASSES[heroClass];
 
   useFrame(({ clock, camera }) => {
-    const { hero } = simRuntime.world;
-    const { alpha, state } = simRuntime;
+    const { world: { hero }, tick } = getRenderFrame();
+    const alpha = getRenderAlpha();
     const ix = THREE.MathUtils.lerp(hero.prevX, hero.x, alpha);
     const iz = THREE.MathUtils.lerp(hero.prevZ, hero.z, alpha);
 
@@ -177,7 +177,7 @@ function HeroMiniature() {
     if (bodyRef.current) {
       const t = clock.getElapsedTime();
       const hop = hero.isMoving ? Math.abs(Math.sin(t * 14)) * 0.28 : Math.sin(t * 3) * 0.03;
-      const sinceHit = state.tick - hero.lastHitTick;
+      const sinceHit = tick - hero.lastHitTick;
       const squash = sinceHit >= 0 && sinceHit < 3 ? 0.78 : 1.0;
       const stretch = sinceHit >= 0 && sinceHit < 3 ? 1.18 : 1.0;
       bodyRef.current.position.y = hop;
@@ -185,7 +185,7 @@ function HeroMiniature() {
     }
 
     if (weaponPivotRef.current) {
-      const sinceAtk = state.tick - hero.lastAttackTick;
+      const sinceAtk = tick - hero.lastAttackTick;
       if (sinceAtk >= 0 && sinceAtk < 4) {
         const swingProgress = (sinceAtk + alpha) / 4;
         weaponPivotRef.current.rotation.x = -0.8 + Math.sin(swingProgress * Math.PI) * 2.1;
@@ -282,7 +282,8 @@ function InstancedEntities() {
   const vfxRef = useRef<THREE.InstancedMesh>(null);
 
   useFrame(({ clock }) => {
-    const { world, alpha, state } = simRuntime;
+    const { world, tick } = getRenderFrame();
+    const alpha = getRenderAlpha();
     const t = clock.getElapsedTime();
 
     // 1. Enemies split into Mob_Melee & Mob_Ranged_Boss instanced meshes
@@ -294,7 +295,7 @@ function InstancedEntities() {
         const ix = THREE.MathUtils.lerp(e.prevX, e.x, alpha);
         const iz = THREE.MathUtils.lerp(e.prevZ, e.z, alpha);
         const hop = Math.abs(Math.sin(t * 10 + ix + iz)) * 0.14;
-        const hitFlash = state.tick - e.lastHitTick < 2;
+        const hitFlash = tick - e.lastHitTick < 2;
 
         if (e.kind === 'melee' || e.kind === 'elite') {
           if (mIdx >= MAX_MELEE_INSTANCES) continue;

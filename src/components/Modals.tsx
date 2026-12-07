@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Clock, Copy, Download, Trash2, Upload, X } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 
@@ -7,10 +7,20 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const importSave = useGameStore((s) => s.importSave);
   const hardReset = useGameStore((s) => s.hardReset);
 
-  const [exportText] = useState(() => getExportString());
+  const [exportText, setExportText] = useState('');
   const [importText, setImportText] = useState('');
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getExportString().then(
+      (encoded) => { if (active) setExportText(encoded); },
+      (error: Error) => { if (active) setStatus(error.message); },
+    );
+    return () => { active = false; };
+  }, [getExportString]);
 
   const handleCopy = async () => {
     try {
@@ -22,12 +32,14 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     }
   };
 
-  const handleImport = () => {
-    const res = importSave(importText);
+  const handleImport = async () => {
+    setSaving(true);
+    const res = await importSave(importText);
     if (res.ok) {
       setStatus('Save imported successfully!');
       setTimeout(onClose, 700);
     } else {
+      setSaving(false);
       setStatus(`Import failed: ${res.error}`);
     }
   };
@@ -49,6 +61,7 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </span>
             <button
               onClick={handleCopy}
+              disabled={!exportText || saving}
               className="text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -76,7 +89,7 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           />
           <button
             onClick={handleImport}
-            disabled={!importText.trim()}
+            disabled={!importText.trim() || saving}
             className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
           >
             Import Save
@@ -88,10 +101,16 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
           <span className="text-[11px] text-slate-500">Autosaves to localStorage every 5s.</span>
           <button
-            onClick={() => {
-              if (window.confirm('Wipe all Rift Architect progress and start fresh?')) {
-                hardReset();
+            disabled={saving}
+            onClick={async () => {
+              if (!window.confirm('Wipe all Rift Architect progress and start fresh?')) return;
+              setSaving(true);
+              const result = await hardReset();
+              if (result.ok) {
                 onClose();
+              } else {
+                setSaving(false);
+                setStatus(result.error);
               }
             }}
             className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"

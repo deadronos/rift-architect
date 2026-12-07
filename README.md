@@ -4,7 +4,7 @@ A 3D isometric idle ARPG where you don't control the hero's movement—you progr
 
 ## Features
 
-- **10 Hz Headless Combat Simulation**: Strictly decoupled from the 3D renderer with timestamp-delta catch-up so background tab throttling never breaks combat math.
+- **10 Hz Headless Combat Simulation**: Runs in a dedicated Web Worker and streams render snapshots to the 3D viewport. Elapsed-time catch-up covers delayed ticks, with certified offline progress available after longer suspensions.
 - **3D Isometric Tabletop Diorama**: Built with React Three Fiber using `<InstancedMesh>` for tiles, walls, pillars, enemies, projectiles, AoE telegraphs, and glowing loot beams, plus procedural miniature animations and an **Eco Mode** toggle (`frameloop="demand"`).
 - **Gambit AI Priority Queue**: Pair Skill Gems with tactical Conditions evaluated top-to-bottom every tick (up to 6 slots via Paragon).
 - **3-Tier Loot Filter & Crafting Bench**: Unlock rarity auto-salvage (Tier 1), stat-based `AND` keep exceptions (Tier 2), and weighted auto-equip scoring (Tier 3, with Uniques always kept for manual build-crafting).
