@@ -415,6 +415,7 @@ export interface ParagonNodeDef {
   baseCost: number;
   costStep: number;
   category: 'automation' | 'power' | 'class';
+  prerequisite?: { nodeId: ParagonNodeId; rank: number };
 }
 
 export const PARAGON_NODES: ParagonNodeDef[] = [
@@ -426,6 +427,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     baseCost: 8,
     costStep: 12,
     category: 'automation',
+    prerequisite: { nodeId: 'filter_logic_gate', rank: 1 },
   },
   {
     id: 'filter_logic_gate',
@@ -453,6 +455,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     baseCost: 5,
     costStep: 5,
     category: 'power',
+    prerequisite: { nodeId: 'global_damage', rank: 1 },
   },
   {
     id: 'clear_speed',
@@ -462,6 +465,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     baseCost: 7,
     costStep: 6,
     category: 'power',
+    prerequisite: { nodeId: 'global_damage', rank: 2 },
   },
   {
     id: 'global_mf',
@@ -471,6 +475,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     baseCost: 6,
     costStep: 6,
     category: 'power',
+    prerequisite: { nodeId: 'global_ehp', rank: 2 },
   },
   {
     id: 'starting_shards',
@@ -479,7 +484,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     maxRank: 5,
     baseCost: 5,
     costStep: 6,
-    category: 'power',
+    category: 'class',
   },
   {
     id: 'unlock_arcanist',
@@ -489,6 +494,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     baseCost: 18,
     costStep: 0,
     category: 'class',
+    prerequisite: { nodeId: 'starting_shards', rank: 1 },
   },
   {
     id: 'unlock_shadowblade',
@@ -498,6 +504,7 @@ export const PARAGON_NODES: ParagonNodeDef[] = [
     baseCost: 22,
     costStep: 0,
     category: 'class',
+    prerequisite: { nodeId: 'starting_shards', rank: 1 },
   },
 ];
 

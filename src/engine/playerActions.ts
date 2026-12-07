@@ -12,6 +12,7 @@ import {
   getMaxFilterRules,
   getMaxGambitSlots,
   getParagonNodeCost,
+  getParagonNodeStatus,
 } from './stats';
 import type {
   AutoEquipWeights,
@@ -331,12 +332,9 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     buyParagonNode: (nodeId) => {
       const s = simRuntime.state;
       const def = PARAGON_NODES.find((n) => n.id === nodeId);
-      if (!def) return;
+      if (!def || getParagonNodeStatus(def, s) !== 'available') return;
       const curRank = s.paragonRanks[nodeId] ?? 0;
-      if (curRank >= def.maxRank) return;
-      const cost = getParagonNodeCost(nodeId, curRank);
-      if (s.paragonPoints < cost) return;
-      s.paragonPoints -= cost;
+      s.paragonPoints -= getParagonNodeCost(nodeId, curRank);
       s.paragonRanks[nodeId] = curRank + 1;
       pushLog(s, 'system', `Upgraded Paragon Node: ${def.name} (Rank ${curRank + 1}/${def.maxRank}).`);
     },

@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { Crown, Lock, RotateCcw, Sparkles, Unlock } from 'lucide-react';
+import { Crown, Lock, RotateCcw } from 'lucide-react';
 import {
   HERO_CLASSES,
-  PARAGON_NODES,
   PRESTIGE_UNLOCK_FLOOR,
   RARITY_META,
 } from '../../engine/data';
-import { computeParagonYield, getParagonNodeCost } from '../../engine/stats';
+import { computeParagonYield } from '../../engine/stats';
 import { HeroClassId } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
+import { ParagonTree } from './ParagonTree';
 
 export const ParagonTab: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -136,61 +136,7 @@ export const ParagonTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Permanent Paragon Passive Tree */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-400" /> Permanent Paragon Tree
-          </h3>
-          <div className="text-xs font-mono bg-amber-500/15 border border-amber-500/40 text-amber-300 px-3 py-1 rounded-full">
-            Available Paragon: <strong>{gameState.paragonPoints}</strong>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-          {PARAGON_NODES.map((node) => {
-            const rank = gameState.paragonRanks[node.id] ?? 0;
-            const maxed = rank >= node.maxRank;
-            const cost = getParagonNodeCost(node.id, rank);
-            const canAfford = !maxed && gameState.paragonPoints >= cost;
-
-            return (
-              <div
-                key={node.id}
-                className={`rounded-xl border p-3 flex flex-col justify-between ${
-                  maxed
-                    ? 'border-emerald-500/50 bg-emerald-950/20'
-                    : 'border-slate-800 bg-slate-950/70'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-semibold text-slate-100">{node.name}</span>
-                    <span className="text-[10px] font-mono text-amber-300">
-                      {rank}/{node.maxRank}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 mb-3 leading-snug">{node.description}</p>
-                </div>
-
-                <button
-                  onClick={() => buyParagonNode(node.id)}
-                  disabled={!canAfford}
-                  className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer"
-                >
-                  {maxed ? (
-                    <>
-                      <Unlock className="w-3 h-3 text-emerald-400" /> Maxed
-                    </>
-                  ) : (
-                    `Upgrade (${cost} Paragon)`
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <ParagonTree progress={gameState} onBuy={buyParagonNode} />
     </div>
   );
 };
