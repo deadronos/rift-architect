@@ -3,6 +3,7 @@ import {
   MAX_STREAK_STACKS,
   PARAGON_NODES,
   RIFT_MODIFIERS,
+  type ParagonNodeDef,
 } from './data';
 import {
   AutoEquipWeights,
@@ -30,6 +31,24 @@ export function getParagonNodeCost(nodeId: ParagonNodeId, currentRank: number): 
   const def = PARAGON_NODES.find((n) => n.id === nodeId);
   if (!def) return 999999;
   return def.baseCost + currentRank * def.costStep;
+}
+
+export function hasParagonPrerequisite(
+  node: ParagonNodeDef,
+  ranks: GameState['paragonRanks'],
+): boolean {
+  const prerequisite = node.prerequisite;
+  return !prerequisite || (ranks[prerequisite.nodeId] ?? 0) >= prerequisite.rank;
+}
+
+export function getParagonNodeStatus(
+  node: ParagonNodeDef,
+  state: Pick<GameState, 'paragonRanks' | 'paragonPoints'>,
+): 'maxed' | 'locked' | 'unaffordable' | 'available' {
+  const rank = state.paragonRanks[node.id] ?? 0;
+  if (rank >= node.maxRank) return 'maxed';
+  if (!hasParagonPrerequisite(node, state.paragonRanks)) return 'locked';
+  return state.paragonPoints >= getParagonNodeCost(node.id, rank) ? 'available' : 'unaffordable';
 }
 
 export function getMaxGambitSlots(state: Pick<GameState, 'paragonRanks'>): number {

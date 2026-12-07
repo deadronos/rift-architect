@@ -118,7 +118,7 @@ export const App: React.FC = () => {
         {/* Right Column (62%) */}
         <section className="flex-1 min-h-0 flex flex-col bg-[#0c0f16]">
           {/* Workspace Tabs */}
-          <nav className="shrink-0 flex items-center gap-1 px-4 pt-3 border-b border-slate-800/90 bg-[#0e121b]">
+          <nav className="shrink-0 flex items-center gap-1 overflow-x-auto px-4 pt-3 border-b border-slate-800/90 bg-[#0e121b]">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -126,7 +126,7 @@ export const App: React.FC = () => {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-2.5 text-xs font-semibold rounded-t-lg border-t border-x flex items-center gap-1.5 transition cursor-pointer -mb-px ${
+                  className={`shrink-0 whitespace-nowrap px-3.5 py-2.5 text-xs font-semibold rounded-t-lg border-t border-x flex items-center gap-1.5 transition cursor-pointer -mb-px ${
                     isActive
                       ? 'bg-[#0c0f16] border-slate-800/90 text-amber-300'
                       : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
