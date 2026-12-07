@@ -1,10 +1,22 @@
+import { unzlibSync, zlibSync } from 'fflate';
 import { createInitialGameState } from './simulation';
-import { GameState } from './types';
+import type { SavedMutation } from './simulationDriver';
+import type { GameState } from './types';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
+const INVALID_SAVE = 'Invalid Rift Architect save string';
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
-function toBase64Utf8(str: string): string {
-  const bytes = new TextEncoder().encode(str);
+// The Base64 data begins with "RA" + codec version 2 + a 32-bit JSON byte count.
+// The JSON envelope version remains independent of the compression format.
+const SAVE_FORMAT = [0x52, 0x41, 2];
+const HEADER_BYTES = SAVE_FORMAT.length + 4;
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_COMPRESSED_BYTES = MAX_JSON_BYTES + 64 * 1024;
+const MAX_BASE64_CHARS = 4 * Math.ceil((HEADER_BYTES + MAX_COMPRESSED_BYTES) / 3);
+
+function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
@@ -12,77 +24,181 @@ function toBase64Utf8(str: string): string {
   return btoa(binary);
 }
 
-function fromBase64Utf8(b64: string): string {
-  const binary = atob(b64.trim());
+function fromBase64(encoded: string): Uint8Array {
+  const trimmed = encoded.trim();
+  if (trimmed.length > MAX_BASE64_CHARS) throw new Error(INVALID_SAVE);
+  const binary = atob(trimmed);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
-export function exportSaveString(state: GameState): string {
+function adler32(bytes: Uint8Array): number {
+  let low = 1;
+  let high = 0;
+  for (const byte of bytes) {
+    low = (low + byte) % 65521;
+    high = (high + low) % 65521;
+  }
+  return (high << 16 | low) >>> 0;
+}
+
+function readSaveJson(bytes: Uint8Array): string {
+  if (bytes[0] !== SAVE_FORMAT[0] || bytes[1] !== SAVE_FORMAT[1]) {
+    return decoder.decode(bytes);
+  }
+  // A zlib stream includes a two-byte header and a four-byte checksum.
+  if (bytes.length <= HEADER_BYTES + 6 || bytes[2] !== SAVE_FORMAT[2]) throw new Error(INVALID_SAVE);
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const jsonLength = view.getUint32(SAVE_FORMAT.length);
+  if (jsonLength === 0 || jsonLength > MAX_JSON_BYTES) throw new Error(INVALID_SAVE);
+
+  // The spare byte lets us detect output that fills the buffer past the advertised length.
+  const json = unzlibSync(bytes.subarray(HEADER_BYTES), { out: new Uint8Array(jsonLength + 1) });
+  if (json.length !== jsonLength || adler32(json) !== view.getUint32(bytes.length - 4)) {
+    throw new Error(INVALID_SAVE);
+  }
+  return decoder.decode(json);
+}
+
+function encodeSave(state: GameState, savedAt: number, pendingMutations: SavedMutation[]): string {
   const payload = {
     v: 1,
-    savedAt: Date.now(),
+    savedAt,
     state: {
       ...state,
-      lastSavedAt: Date.now(),
+      lastSavedAt: savedAt,
     },
+    pendingMutations: pendingMutations.length ? pendingMutations : undefined,
   };
-  return toBase64Utf8(JSON.stringify(payload));
+  const json = encoder.encode(JSON.stringify(payload));
+  if (json.length > MAX_JSON_BYTES) throw new Error('Rift Architect save is too large');
+
+  const compressed = zlibSync(json);
+  const bytes = new Uint8Array(HEADER_BYTES + compressed.length);
+  bytes.set(SAVE_FORMAT);
+  new DataView(bytes.buffer).setUint32(SAVE_FORMAT.length, json.length);
+  bytes.set(compressed, HEADER_BYTES);
+  return toBase64(bytes);
 }
 
-export function importSaveString(encoded: string): GameState {
-  const raw = fromBase64Utf8(encoded);
-  const parsed = JSON.parse(raw) as { v?: number; state?: Partial<GameState> };
-  if (!parsed || !parsed.state || typeof parsed.state.floor !== 'number') {
-    throw new Error('Invalid Rift Architect save string');
+export function exportSaveString(state: GameState, savedAt = Date.now()): string {
+  return encodeSave(state, savedAt, []);
+}
+
+function isValidSaveState(state: Partial<GameState> | undefined): state is Partial<GameState> {
+  if (
+    !state ||
+    typeof state.floor !== 'number' ||
+    !Number.isSafeInteger(state.floor) ||
+    state.floor < 1
+  ) {
+    return false;
   }
 
+  if (state.xpToNext !== undefined && (!Number.isFinite(state.xpToNext) || state.xpToNext <= 0)) {
+    return false;
+  }
+
+  const collections = [
+    state.inventory,
+    state.gambits,
+    state.activeRiftMods,
+    state.certifiedClears,
+    state.log,
+    state.lootFilter?.tier2Rules,
+  ];
+  return collections.every((value) => value === undefined || Array.isArray(value));
+}
+
+function decodeSave(encoded: string): { state: Partial<GameState>; pendingMutations?: unknown } {
+  let parsed: { state?: Partial<GameState>; pendingMutations?: unknown } | null;
+  try {
+    parsed = JSON.parse(readSaveJson(fromBase64(encoded)));
+  } catch {
+    throw new Error(INVALID_SAVE);
+  }
+  if (!parsed || !isValidSaveState(parsed.state)) {
+    throw new Error(INVALID_SAVE);
+  }
+  return { state: parsed.state, pendingMutations: parsed.pendingMutations };
+}
+
+function hydrateSave(state: Partial<GameState>): GameState {
   const defaults = createInitialGameState();
   return {
     ...defaults,
-    ...parsed.state,
+    ...state,
     paragonRanks: {
       ...defaults.paragonRanks,
-      ...(parsed.state.paragonRanks ?? {}),
+      ...(state.paragonRanks ?? {}),
     },
     equipment: {
       ...defaults.equipment,
-      ...(parsed.state.equipment ?? {}),
+      ...(state.equipment ?? {}),
     },
     lootFilter: {
       ...defaults.lootFilter,
-      ...(parsed.state.lootFilter ?? {}),
+      ...(state.lootFilter ?? {}),
       autoSalvageRarities: {
         ...defaults.lootFilter.autoSalvageRarities,
-        ...(parsed.state.lootFilter?.autoSalvageRarities ?? {}),
+        ...(state.lootFilter?.autoSalvageRarities ?? {}),
       },
       weights: {
         ...defaults.lootFilter.weights,
-        ...(parsed.state.lootFilter?.weights ?? {}),
+        ...(state.lootFilter?.weights ?? {}),
       },
     },
   };
 }
 
-export function saveToLocalStorage(state: GameState): void {
+export function importSaveString(encoded: string): GameState {
+  return hydrateSave(decodeSave(encoded).state);
+}
+
+export function saveToLocalStorage(
+  state: GameState,
+  savedAt = Date.now(),
+  pendingMutations: SavedMutation[] = [],
+): void {
   try {
-    const encoded = exportSaveString(state);
+    // The base checkpoint and its unacknowledged edits are committed together.
+    const encoded = encodeSave(state, savedAt, pendingMutations);
     localStorage.setItem(STORAGE_KEY, encoded);
   } catch {
     // Ignore storage quota errors in restricted contexts
   }
 }
 
-export function loadFromLocalStorage(): { state: GameState; elapsedSeconds: number } | null {
+function isSavedMutation(value: unknown): value is SavedMutation {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as { mutationId?: unknown; type?: unknown; action?: unknown; encoded?: unknown };
+  if (typeof entry.mutationId !== 'number' || !Number.isSafeInteger(entry.mutationId) || entry.mutationId < 1) {
+    return false;
+  }
+  return entry.type === 'action'
+    ? Array.isArray(entry.action) && typeof entry.action[0] === 'string'
+    : entry.type === 'replace' && (entry.encoded === undefined || typeof entry.encoded === 'string');
+}
+
+export function loadFromLocalStorage(): {
+  state: GameState;
+  elapsedSeconds: number;
+  pendingMutations?: SavedMutation[];
+} | null {
   try {
     const encoded = localStorage.getItem(STORAGE_KEY);
     if (!encoded) return null;
-    const state = importSaveString(encoded);
+    const decoded = decodeSave(encoded);
+    const state = hydrateSave(decoded.state);
     const elapsedSeconds = Math.max(0, (Date.now() - (state.lastSavedAt || Date.now())) / 1000);
-    return { state, elapsedSeconds };
+    const pendingMutations = Array.isArray(decoded.pendingMutations)
+      ? decoded.pendingMutations.filter(isSavedMutation)
+      : [];
+    return pendingMutations.length ? { state, elapsedSeconds, pendingMutations } : { state, elapsedSeconds };
   } catch {
     return null;
   }

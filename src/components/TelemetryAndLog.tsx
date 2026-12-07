@@ -1,6 +1,7 @@
 import React from 'react';
 import { Flame, Shield, Sparkles, Swords, Wind } from 'lucide-react';
 import { MAX_STREAK_STACKS } from '../engine/data';
+import { getCertifiedClearRate } from '../engine/simulation';
 import { useGameStore } from '../store/gameStore';
 
 export const TelemetryAndLog: React.FC = () => {
@@ -8,13 +9,7 @@ export const TelemetryAndLog: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const streakPct = Math.min(MAX_STREAK_STACKS, gameState.streak) * 5;
 
-  const avgClearSec =
-    gameState.certifiedClears.length > 0
-      ? (
-          gameState.certifiedClears.reduce((a, b) => a + b.durationSeconds, 0) /
-          gameState.certifiedClears.length
-        ).toFixed(1)
-      : null;
+  const certified = getCertifiedClearRate(gameState.certifiedClears);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-[#0d1018]">
@@ -56,7 +51,7 @@ export const TelemetryAndLog: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-slate-900/60 border border-slate-800/80 rounded-md px-2.5 py-1.5 flex items-center justify-between col-span-3 text-[11px]">
+        <div className="bg-slate-900/60 border border-slate-800/80 rounded-md px-2.5 py-1.5 flex flex-wrap gap-x-2 items-center justify-between col-span-3 text-[11px]">
           <span className="text-slate-400 flex items-center gap-1">
             <Wind className="w-3 h-3 text-emerald-400" /> Move{' '}
             <strong className="text-slate-200 font-mono">{stats.moveSpeed.toFixed(1)}u/s</strong>
@@ -68,7 +63,9 @@ export const TelemetryAndLog: React.FC = () => {
           <span className="text-slate-400">
             Certified:{' '}
             <strong className="text-slate-200 font-mono">
-              {gameState.certifiedClears.length}/3{avgClearSec ? ` (${avgClearSec}s)` : ''}
+              {certified
+                ? `${certified.floorsPerMin.toFixed(1)} floors/min · ${Math.round(certified.survivalRate * 100)}% survival`
+                : `${gameState.certifiedClears.length}/3 clears`}
             </strong>
           </span>
         </div>

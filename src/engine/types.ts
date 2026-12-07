@@ -263,13 +263,12 @@ export interface DungeonFloor {
   kills: number;
   bossSpawned: boolean;
   bossDefeated: boolean;
-  startTick: number;
-  deathsOnFloor: number;
 }
 
 export interface FloorClearRecord {
   floor: number;
   durationSeconds: number;
+  deaths?: number; // Legacy certified clears were deathless.
   xpGained: number;
   salvageGained: number;
   riftShardsGained: number;
@@ -286,7 +285,9 @@ export interface CombatLogEntry {
 export interface OfflineReport {
   elapsedSeconds: number;
   certifiedFloorsPerMin: number;
+  certifiedSurvivalRate: number;
   floorsSimulated: number;
+  floorsAdvanced: number;
   xpGained: number;
   salvageShardsGained: number;
   riftShardsGained: number;
@@ -317,6 +318,8 @@ export interface GameState {
   lootFilter: LootFilterConfig;
   activeRiftMods: RiftModifierId[];
   certifiedClears: FloorClearRecord[];
+  floorStartedAtTick: number | null;
+  floorDeaths: number;
   log: CombatLogEntry[];
   ecoMode: boolean;
   paused: boolean;

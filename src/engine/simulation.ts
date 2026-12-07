@@ -6,6 +6,15 @@ import {
 } from './data';
 import { generateItem, processDroppedItem } from './loot';
 import {
+  circleHitTime,
+  findSpawn,
+  HERO_RADIUS,
+  pillarHitTime,
+  sweepMove,
+  walkToward,
+  wallHitTime,
+} from './navigation';
+import {
   computeHeroStats,
   computeParagonYield,
   getEquippedUniqueEffects,
@@ -22,6 +31,7 @@ import {
   DungeonProp,
   EnemyEntity,
   EnemyKind,
+  FloorClearRecord,
   GameState,
   GroundLoot,
   HeroClassId,
@@ -31,6 +41,7 @@ import {
   ProjectileEntity,
   SkillId,
   SkillVfx,
+  Vec2,
 } from './types';
 
 let entitySeq = 1;
@@ -156,6 +167,8 @@ export function createInitialGameState(): GameState {
     },
     activeRiftMods: [],
     certifiedClears: [],
+    floorStartedAtTick: null,
+    floorDeaths: 0,
     log: [
       {
         id: 'log_init',
@@ -194,6 +207,24 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+const PROJECTILE_RADIUS = 0.35;
+
+function livingBodies(world: SimWorld, mover: HeroEntity | EnemyEntity | null = null) {
+  const bodies = world.enemies.filter(enemy => enemy.hp > 0 && enemy !== mover);
+  const { x, z } = world.hero;
+  return mover === world.hero ? bodies : [...bodies, { x, z, radius: HERO_RADIUS }];
+}
+
+function applyMovement(entity: HeroEntity | EnemyEntity, position: Vec2): boolean {
+  const dx = position.x - entity.x;
+  const dz = position.z - entity.z;
+  if (dx === 0 && dz === 0) return false;
+  entity.x = position.x;
+  entity.z = position.z;
+  entity.facing = Math.atan2(dx, dz);
+  return true;
+}
+
 function generateFloorLayout(floorNumber: number, packSizeMult: number): DungeonFloor {
   const width = 22;
   const height = 22;
@@ -224,8 +255,6 @@ function generateFloorLayout(floorNumber: number, packSizeMult: number): Dungeon
     kills: 0,
     bossSpawned: false,
     bossDefeated: false,
-    startTick: 0,
-    deathsOnFloor: 0,
   };
 }
 
@@ -253,6 +282,10 @@ function spawnPack(
     if (i === 0 && rng() < 0.25) kind = 'elite';
     else if (roll < 0.3) kind = 'ranged';
 
+    const bodyRadius = kind === 'elite' ? 0.65 : 0.45;
+    const position = findSpawn(world.floorData, { x, z }, bodyRadius, livingBodies(world));
+    if (!position) continue;
+
     const hpMult = kind === 'elite' ? 2.4 : kind === 'ranged' ? 0.78 : 1.0;
     const dmgMult = kind === 'elite' ? 1.45 : kind === 'ranged' ? 0.95 : 1.0;
 
@@ -265,10 +298,9 @@ function spawnPack(
           : kind === 'ranged'
             ? `Void Acolyte`
             : `Crypt Stalker`,
-      x,
-      z,
-      prevX: x,
-      prevZ: z,
+      ...position,
+      prevX: position.x,
+      prevZ: position.z,
       facing: 0,
       hp: Math.round(baseHp * hpMult),
       maxHp: Math.round(baseHp * hpMult),
@@ -277,7 +309,7 @@ function spawnPack(
       attackRange: kind === 'ranged' ? 6.5 : 1.45,
       attackCooldown: Math.floor(rng() * 8),
       attackInterval: Math.max(5, Math.round((kind === 'ranged' ? 17 : 12) / mods.enemySpeedMult)),
-      radius: kind === 'elite' ? 0.65 : 0.45,
+      radius: bodyRadius,
       lastHitTick: -999,
       poisonDps: 0,
       poisonTicks: 0,
@@ -300,14 +332,17 @@ function spawnFloorBoss(state: GameState, world: SimWorld) {
   ];
   const name = `${bossNames[state.floor % bossNames.length]} (F${state.floor})`;
 
+  const radius = 0.95;
+  const position = findSpawn(world.floorData, { x: 0, z: -6.2 }, radius, livingBodies(world));
+  if (!position) return;
+
   const boss: EnemyEntity = {
     id: nextEntityId('boss'),
     kind: 'boss',
     name,
-    x: 0,
-    z: -6.2,
-    prevX: 0,
-    prevZ: -6.2,
+    ...position,
+    prevX: position.x,
+    prevZ: position.z,
     facing: 0,
     hp: Math.round(baseHp * 5.8),
     maxHp: Math.round(baseHp * 5.8),
@@ -316,7 +351,7 @@ function spawnFloorBoss(state: GameState, world: SimWorld) {
     attackRange: 2.0,
     attackCooldown: 10,
     attackInterval: Math.max(7, Math.round(14 / mods.enemySpeedMult)),
-    radius: 0.95,
+    radius,
     lastHitTick: -999,
     poisonDps: 0,
     poisonTicks: 0,
@@ -333,7 +368,6 @@ export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
   const stats = computeHeroStats(state);
   const mods = getRiftModMultipliers(state.activeRiftMods);
   const floorData = generateFloorLayout(state.floor, mods.packSizeMult);
-  floorData.startTick = state.tick;
 
   const hero: HeroEntity = {
     x: 0,
@@ -391,9 +425,7 @@ export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
 }
 
 function resetFloorOnRespawn(state: GameState, world: SimWorld, rng: () => number) {
-  const fresh = createSimWorld(state, rng);
-  fresh.floorData.deathsOnFloor = world.floorData.deathsOnFloor + 1;
-  Object.assign(world, fresh);
+  Object.assign(world, createSimWorld(state, rng));
 }
 
 function addXp(state: GameState, world: SimWorld, amount: number) {
@@ -450,11 +482,11 @@ function applyDamageToHero(
 
   if (hero.hp <= 0) {
     state.totalDeaths += 1;
+    state.floorDeaths += 1;
     const lostStreak = state.streak;
     const lostMods = state.activeRiftMods.length;
     state.streak = 0;
     state.activeRiftMods = [];
-    state.certifiedClears = []; // Death invalidates certified deathless rate
     pushLog(
       state,
       'death',
@@ -760,9 +792,10 @@ function executeSkill(
         dz = vz / len;
       }
 
-      hero.x = clamp(hero.x + dx * 4.5, -9.4, 9.4);
-      hero.z = clamp(hero.z + dz * 4.5, -9.4, 9.4);
-      hero.facing = Math.atan2(dx, dz);
+      applyMovement(hero, sweepMove(world.floorData, hero, {
+        x: hero.x + dx * 4.5,
+        z: hero.z + dz * 4.5,
+      }, HERO_RADIUS, livingBodies(world, hero)));
       hero.buffs.invulnTicks = 6;
       hero.lastDashTick = state.tick;
       world.vfx.push({
@@ -839,7 +872,7 @@ function executeSkill(
 }
 
 function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
-  const durationTicks = Math.max(10, state.tick - world.floorData.startTick);
+  const durationTicks = Math.max(10, state.tick - (state.floorStartedAtTick ?? state.tick));
   const durationSeconds = durationTicks * TICK_SECONDS;
 
   // Collect any uncollected ground loot before leaving floor
@@ -852,24 +885,22 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
     }
   }
 
-  // Record certified clear if deathless on this floor
-  if (world.floorData.deathsOnFloor === 0) {
-    state.certifiedClears.push({
-      floor: state.floor,
-      durationSeconds,
-      xpGained: world.floorXpAcc,
-      salvageGained: world.floorSalvageAcc,
-      riftShardsGained: world.floorRiftShardsAcc,
-      itemsDropped: world.floorItemsAcc,
-    });
-    if (state.certifiedClears.length > 3) {
-      state.certifiedClears.shift();
-    }
-  }
+  state.certifiedClears.push({
+    floor: state.floor,
+    durationSeconds,
+    deaths: state.floorDeaths,
+    xpGained: world.floorXpAcc,
+    salvageGained: world.floorSalvageAcc,
+    riftShardsGained: world.floorRiftShardsAcc,
+    itemsDropped: world.floorItemsAcc,
+  });
+  if (state.certifiedClears.length > 3) state.certifiedClears.shift();
 
   state.streak = Math.min(MAX_STREAK_STACKS, state.streak + 1);
   const clearedFloor = state.floor;
   state.floor += 1;
+  state.floorStartedAtTick = state.tick;
+  state.floorDeaths = 0;
   state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
   state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
 
@@ -891,6 +922,7 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
 export function stepSimulation(state: GameState, world: SimWorld, rng = Math.random): void {
   if (state.paused) return;
 
+  state.floorStartedAtTick ??= state.tick;
   state.tick += 1;
   const hero = world.hero;
   const stats = computeHeroStats(state, hero.buffs);
@@ -960,37 +992,34 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
 
   // 2. Hero Movement & Auto-Attack
   hero.isMoving = false;
-  if (nearest) {
+  const walkHero = (target: Vec2) => {
+    // Dash is already a swept movement this tick. Preserve its straight render path.
+    if (hero.lastDashTick === state.tick) return;
+    hero.isMoving = applyMovement(hero, walkToward(
+      world.floorData, hero, target, HERO_RADIUS, stats.moveSpeed * TICK_SECONDS, livingBodies(world, hero)
+    ));
+  };
+  if (nearest && nearest.hp > 0) {
     const attackRange = 1.9 + nearest.radius;
-    if (nearestDist > attackRange) {
-      const step = stats.moveSpeed * TICK_SECONDS;
-      const vx = (nearest.x - hero.x) / nearestDist;
-      const vz = (nearest.z - hero.z) / nearestDist;
-      hero.x = clamp(hero.x + vx * step, -9.5, 9.5);
-      hero.z = clamp(hero.z + vz * step, -9.5, 9.5);
-      hero.facing = Math.atan2(vx, vz);
-      hero.isMoving = true;
+    const distance = dist(hero.x, hero.z, nearest.x, nearest.z);
+    const blocked = pillarHitTime(world.floorData, hero, nearest, 0) !== Infinity;
+    if (distance > attackRange || blocked) {
+      walkHero(nearest);
     } else if (hero.attackCooldown <= 0) {
       hero.facing = Math.atan2(nearest.x - hero.x, nearest.z - hero.z);
       dealDamageToEnemy(state, world, nearest, 1.0, rng, true);
       hero.lastAttackTick = state.tick;
       hero.attackCooldown = Math.max(2, Math.round(10 / stats.attackSpeed));
     }
-  } else if (world.floorData.bossDefeated) {
+  } else if (!nearest && world.floorData.bossDefeated) {
     // Move to Portal Stairs to enter next floor
-    const dPortal = dist(hero.x, hero.z, world.floorData.portalPos.x, world.floorData.portalPos.z);
+    const portal = world.floorData.portalPos;
+    const dPortal = dist(hero.x, hero.z, portal.x, portal.z);
     if (dPortal <= 1.2) {
       advanceFloor(state, world, rng);
       return;
-    } else {
-      const step = stats.moveSpeed * TICK_SECONDS;
-      const vx = (world.floorData.portalPos.x - hero.x) / dPortal;
-      const vz = (world.floorData.portalPos.z - hero.z) / dPortal;
-      hero.x = clamp(hero.x + vx * step, -9.5, 9.5);
-      hero.z = clamp(hero.z + vz * step, -9.5, 9.5);
-      hero.facing = Math.atan2(vx, vz);
-      hero.isMoving = true;
     }
+    walkHero(portal);
   }
 
   // 3. Enemy AI, Poison DoTs, and Attacks
@@ -1028,14 +1057,13 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
       e.telegraphCooldown = e.kind === 'boss' ? 42 : 65;
     }
 
-    if (dHero > e.attackRange + e.radius) {
+    const attackRadius = e.kind === 'ranged' ? PROJECTILE_RADIUS : 0;
+    const blocked = pillarHitTime(world.floorData, e, hero, attackRadius) !== Infinity;
+    if (dHero > e.attackRange + e.radius || blocked) {
       if (dHero < 11.5 || e.kind === 'boss') {
-        const step = e.moveSpeed * speedMult * TICK_SECONDS;
-        const vx = (hero.x - e.x) / dHero;
-        const vz = (hero.z - e.z) / dHero;
-        e.x = clamp(e.x + vx * step, -9.5, 9.5);
-        e.z = clamp(e.z + vz * step, -9.5, 9.5);
-        e.facing = Math.atan2(vx, vz);
+        applyMovement(e, walkToward(
+          world.floorData, e, hero, e.radius, e.moveSpeed * speedMult * TICK_SECONDS, livingBodies(world, e)
+        ));
       }
     } else if (e.attackCooldown <= 0) {
       e.facing = Math.atan2(hero.x - e.x, hero.z - e.z);
@@ -1051,13 +1079,13 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
           vx: ((hero.x - e.x) / len) * 9.5,
           vz: ((hero.z - e.z) / len) * 9.5,
           damage: e.damage,
-          radius: 0.35,
+          radius: PROJECTILE_RADIUS,
           ttlTicks: 18,
           color: '#a855f7',
         });
       } else {
         applyDamageToHero(state, world, e.damage, rng);
-        if (world.hero.hp <= 0) return;
+        if (world.hero !== hero) return;
       }
       e.attackCooldown = e.attackInterval;
     }
@@ -1066,18 +1094,29 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
   // Remove dead enemies
   world.enemies = world.enemies.filter((e) => e.hp > 0);
 
-  // 4. Update Projectiles
+  // 4. Sweep projectiles to resolve the first hit along their path.
   const aliveProjectiles: ProjectileEntity[] = [];
   for (const p of world.projectiles) {
-    p.x += p.vx * TICK_SECONDS;
-    p.z += p.vz * TICK_SECONDS;
     p.ttlTicks -= 1;
-    if (p.ttlTicks <= 0 || Math.abs(p.x) > 10.5 || Math.abs(p.z) > 10.5) continue;
+    if (p.ttlTicks <= 0) continue;
 
-    if (!p.fromHero && dist(p.x, p.z, hero.x, hero.z) <= p.radius + 0.55) {
+    const next = { x: p.x + p.vx * TICK_SECONDS, z: p.z + p.vz * TICK_SECONDS };
+    const inset = Math.max(0.5, p.radius);
+    const bounds = { x: world.floorData.width / 2 - inset, z: world.floorData.height / 2 - inset };
+    const solidHit = Math.min(
+      pillarHitTime(world.floorData, p, next, p.radius),
+      wallHitTime(p, next, bounds)
+    );
+    const heroHit = p.fromHero ? Infinity : circleHitTime(p, next, hero, p.radius + HERO_RADIUS);
+
+    if (heroHit < solidHit) {
       applyDamageToHero(state, world, p.damage, rng);
+      if (world.hero !== hero) return;
       continue;
     }
+    if (solidHit !== Infinity) continue;
+    p.x = next.x;
+    p.z = next.z;
     aliveProjectiles.push(p);
   }
   world.projectiles = aliveProjectiles;
@@ -1090,6 +1129,7 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
       // Detonate!
       if (!t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.45) {
         applyDamageToHero(state, world, t.damage, rng);
+        if (world.hero !== hero) return;
       }
       continue;
     }
@@ -1138,30 +1178,38 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
   }
 }
 
+export function getCertifiedClearRate(history: readonly FloorClearRecord[]) {
+  if (history.length < 3) return null;
+  const clears = history.slice(-3);
+  const durationSeconds = clears.reduce((sum, clear) => sum + clear.durationSeconds, 0);
+  // Each record represents one successful attempt and the preceding failed attempts.
+  const failedAttempts = clears.reduce((sum, clear) => sum + (clear.deaths ?? 0), 0);
+  const averageSeconds = Math.max(4, durationSeconds / clears.length);
+
+  return {
+    averageSeconds,
+    floorsPerMin: 60 / averageSeconds,
+    survivalRate: clears.length / (clears.length + failedAttempts),
+  };
+}
+
 export function computeOfflineProgress(
   state: GameState,
   elapsedSeconds: number,
   rng = Math.random
 ): OfflineReport | null {
-  if (elapsedSeconds < 30 || state.certifiedClears.length < 3) {
-    return null;
-  }
+  const rate = getCertifiedClearRate(state.certifiedClears);
+  if (!rate || elapsedSeconds < 30) return null;
 
-  // Cap offline catch-up at 12 hours (per spec: 1–12 hour idle runs)
+  // Cap offline catch-up at 12 hours (per spec: 1–12 hour idle runs).
   const cappedSeconds = Math.min(elapsedSeconds, 12 * 3600);
-  const avgDuration =
-    state.certifiedClears.reduce((acc, c) => acc + c.durationSeconds, 0) /
-    state.certifiedClears.length;
-  const floorsSimulated = Math.max(1, Math.floor(cappedSeconds / Math.max(4, avgDuration)));
+  const effectiveSeconds = cappedSeconds * rate.survivalRate;
+  const floorsSimulated = Math.floor(effectiveSeconds / rate.averageSeconds);
+  const clears = state.certifiedClears.slice(-3);
 
-  const avgXp =
-    state.certifiedClears.reduce((acc, c) => acc + c.xpGained, 0) / state.certifiedClears.length;
-  const avgSalvage =
-    state.certifiedClears.reduce((acc, c) => acc + c.salvageGained, 0) /
-    state.certifiedClears.length;
-  const avgRift =
-    state.certifiedClears.reduce((acc, c) => acc + c.riftShardsGained, 0) /
-    state.certifiedClears.length;
+  const avgXp = clears.reduce((sum, clear) => sum + clear.xpGained, 0) / clears.length;
+  const avgSalvage = clears.reduce((sum, clear) => sum + clear.salvageGained, 0) / clears.length;
+  const avgRift = clears.reduce((sum, clear) => sum + clear.riftShardsGained, 0) / clears.length;
 
   const xpGained = Math.round(avgXp * floorsSimulated);
   const baseSalvage = Math.round(avgSalvage * floorsSimulated);
@@ -1178,7 +1226,9 @@ export function computeOfflineProgress(
 
   // Simulate sample drops through the player's Loot Filter
   const stats = computeHeroStats(state);
-  const sampleDrops = Math.min(60, Math.max(3, Math.round(floorsSimulated * 0.8)));
+  const deathlessFloors = Math.floor(cappedSeconds / rate.averageSeconds);
+  const deathlessDrops = Math.min(60, Math.max(3, Math.round(deathlessFloors * 0.8)));
+  const sampleDrops = floorsSimulated > 0 ? Math.floor(deathlessDrops * rate.survivalRate) : 0;
   let itemsKept = 0;
   let itemsSalvaged = 0;
   let extraSalvage = 0;
@@ -1195,10 +1245,35 @@ export function computeOfflineProgress(
     }
   }
 
+  // Repeated farming drives rewards. Pushing harder floors costs progressively more time.
+  const certifiedFloor = Math.max(...clears.map((clear) => clear.floor));
+  const certifiedHp = monsterHpForFloor(certifiedFloor);
+  // Require new live evidence before extrapolating more than three unobserved clears.
+  const highestProjectedClear = certifiedFloor + 3;
+  let remainingSeconds = effectiveSeconds;
+  let floorsAdvanced = 0;
+  while (floorsAdvanced < floorsSimulated && state.floor + floorsAdvanced <= highestProjectedClear) {
+    const nextFloorHp = monsterHpForFloor(state.floor + floorsAdvanced);
+    const clearSeconds = rate.averageSeconds * Math.max(1, nextFloorHp / certifiedHp);
+    if (!Number.isFinite(clearSeconds) || clearSeconds > remainingSeconds) break;
+    remainingSeconds -= clearSeconds;
+    floorsAdvanced += 1;
+  }
+  if (floorsAdvanced > 0) {
+    state.floor += floorsAdvanced;
+    state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
+    state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
+    state.floorStartedAtTick = null;
+    state.floorDeaths = 0;
+  }
+  if (floorsSimulated > 0) state.streak = Math.floor(state.streak * rate.survivalRate);
+
   return {
     elapsedSeconds: cappedSeconds,
-    certifiedFloorsPerMin: Math.round((60 / Math.max(4, avgDuration)) * 10) / 10,
+    certifiedFloorsPerMin: rate.floorsPerMin,
+    certifiedSurvivalRate: rate.survivalRate,
     floorsSimulated,
+    floorsAdvanced,
     xpGained,
     salvageShardsGained: baseSalvage + extraSalvage,
     riftShardsGained,
@@ -1230,6 +1305,8 @@ export function triggerPrestige(
   state.streak = 0;
   state.activeRiftMods = [];
   state.certifiedClears = [];
+  state.floorStartedAtTick = null;
+  state.floorDeaths = 0;
   state.inventory = [];
 
   // Seed Capital Paragon passive
