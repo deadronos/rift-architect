@@ -137,10 +137,10 @@ describe('Unique claim overflow (#26)', () => {
     }));
 
     // rng = 0.999 rolls Unique rarity in rollRarity(), so every sample drop is a Unique.
-    const report = computeOfflineProgress(state, 600, () => 0.999)!;
+    const report = computeOfflineProgress(state, 3600, () => 0.999)!;
     expect(report).not.toBeNull();
     expect(report.uniquesQueued).toBe(UNIQUE_CLAIM_OVERFLOW_CAPACITY);
-    expect(report.itemsLost).toBeGreaterThan(0);
+    expect(report.itemsLost).toBe(report.itemRolls - report.uniquesQueued);
     expect(state.uniqueClaimOverflow).toHaveLength(UNIQUE_CLAIM_OVERFLOW_CAPACITY);
     expect(state.inventory).toHaveLength(INVENTORY_CAPACITY);
   });

@@ -101,7 +101,7 @@ describe('rift floor modes', () => {
     clearFloor();
     const history = [...state.certifiedClears];
     const report = computeOfflineProgress(state, 60, rng);
-    expect(report).toMatchObject({ floorsSimulated: 15, floorsAdvanced: 0, xpGained: 300 });
+    expect(report).toMatchObject({ rewardEquivalentClears: 6, floorsAdvanced: 0, xpGained: 120 });
     expect(state).toMatchObject({
       floor: 3,
       maxFloorThisSeason: 4,
@@ -122,7 +122,7 @@ describe('rift floor modes', () => {
     act(['setFloorMode', 'push']);
     expect(runtime.state.certifiedClears).toHaveLength(6);
     expect(computeOfflineProgress(runtime.state, 60, rng)).toMatchObject({
-      floorsSimulated: 15,
+      rewardEquivalentClears: 3,
       floorsAdvanced: 3,
       xpGained: 0,
     });
