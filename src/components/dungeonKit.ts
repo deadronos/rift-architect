@@ -29,14 +29,16 @@ const decoderFiles: Record<string, string> = {
   'draco_wasm_wrapper.js': dracoWrapper,
 };
 const manager = new LoadingManager().setURLModifier((file) => decoderFiles[file] ?? file);
-const decoder = new DRACOLoader(manager).setWorkerLimit(2);
+const dungeonKitUrl = `${import.meta.env.BASE_URL}models/dungeon_kit.glb`;
+let decoder = new DRACOLoader(manager).setWorkerLimit(2);
 const useLocalDraco = (loader: GLTFLoader) => loader.setDRACOLoader(decoder);
 
 export function useDungeonKit(): DungeonKit {
-  return useGLTF(
-    `${import.meta.env.BASE_URL}models/dungeon_kit.glb`,
-    false,
-    false,
-    useLocalDraco,
-  ) as DungeonKit;
+  return useGLTF(dungeonKitUrl, false, false, useLocalDraco) as DungeonKit;
+}
+
+export function resetDungeonKit() {
+  useGLTF.clear(dungeonKitUrl);
+  decoder.dispose();
+  decoder = new DRACOLoader(manager).setWorkerLimit(2);
 }
