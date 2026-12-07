@@ -328,6 +328,7 @@ export interface GameState {
   gambits: GambitSlot[];
   lootFilter: LootFilterConfig;
   activeRiftMods: RiftModifierId[];
+  queuedRiftMods: RiftModifierId[];
   certifiedClears: FloorClearRecord[];
   floorStartedAtTick: number | null;
   floorDeaths: number;

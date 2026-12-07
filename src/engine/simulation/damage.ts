@@ -65,13 +65,15 @@ export function applyDamageToHero(
     state.totalDeaths += 1;
     state.floorDeaths += 1;
     const lostStreak = state.streak;
-    const lostMods = state.activeRiftMods.length;
+    const lostMods = state.activeRiftMods.length + state.queuedRiftMods.length;
     state.streak = 0;
     state.activeRiftMods = [];
+    state.queuedRiftMods = [];
+    const modifierPenalty = lostMods > 0 ? ` Lost ${lostMods} Rift Mod(s) without refund.` : '';
     pushLog(
       state,
       'death',
-      `Hero defeated on Floor ${state.floor}! Streak (${lostStreak * 5}%) & ${lostMods} Rift Mod(s) cleared.`,
+      `Hero defeated on Floor ${state.floor}! Streak (${lostStreak * 5}%) cleared.${modifierPenalty}`,
     );
     resetFloorOnRespawn(state, world, rng);
   }

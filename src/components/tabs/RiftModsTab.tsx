@@ -17,7 +17,10 @@ export const RiftModsTab: React.FC = () => {
     <div className="h-full flex flex-col gap-4 overflow-y-auto pr-1">
       <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5">
         <FloorModeControls />
-        <p className="mt-2 text-[11px] text-slate-400">Changing floors starts a new encounter.</p>
+        <p className="mt-2 text-[11px] text-slate-400">
+          Changing floors starts a new encounter. Queued mods start after you clear a floor and
+          enter its portal, including when you repeat a Farm floor.
+        </p>
       </div>
       {/* Streak & Risk Summary */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -49,7 +52,7 @@ export const RiftModsTab: React.FC = () => {
           <p className="text-[11px] text-rose-200/80 leading-relaxed">
             If the Hero dies, they respawn at the start of the current floor, your{' '}
             <strong>Streak resets to 0%</strong>, and{' '}
-            <strong>all active Rift Modifiers are cleared</strong>.
+            <strong>active and queued Rift Mods are lost without a shard refund</strong>.
           </p>
         </div>
       </div>
@@ -57,14 +60,21 @@ export const RiftModsTab: React.FC = () => {
       {/* Combined Active Loop Multipliers */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
         <span className="text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
-          Current Loop Multipliers:
+          Active Modifier Effects
         </span>
         <div className="flex flex-wrap gap-3 font-mono text-[11px]">
           <span className="text-rose-300">Enemy Dmg ×{agg.enemyDamageMult.toFixed(2)}</span>
           <span className="text-rose-300">Enemy HP ×{agg.enemyHpMult.toFixed(2)}</span>
+          <span className="text-rose-300">Enemy Speed ×{agg.enemySpeedMult.toFixed(2)}</span>
+          <span className="text-rose-300">Pack Size and Quota ×{agg.packSizeMult.toFixed(2)}</span>
+          <span className="text-rose-300">Hero Max HP ×{agg.heroMaxHpMult.toFixed(2)}</span>
           <span className="text-emerald-300">Shards ×{agg.shardDropMult.toFixed(2)}</span>
           <span className="text-sky-300">XP ×{agg.xpMult.toFixed(2)}</span>
           <span className="text-orange-300">Unique Wt ×{agg.uniqueWeightMult.toFixed(2)}</span>
+          <span className="text-orange-300">
+            Item Quantity +{Math.round(agg.dropQtyBonus * 100)}%
+          </span>
+          <span className="text-orange-300">Magic Find +{agg.magicFindBonus}</span>
         </div>
       </div>
 
@@ -73,6 +83,7 @@ export const RiftModsTab: React.FC = () => {
         {(Object.keys(RIFT_MODIFIERS) as RiftModifierId[]).map((id) => {
           const mod = RIFT_MODIFIERS[id];
           const active = gameState.activeRiftMods.includes(id);
+          const queued = gameState.queuedRiftMods.includes(id);
           const canAfford = gameState.riftShards >= mod.cost;
           return (
             <div
@@ -92,6 +103,10 @@ export const RiftModsTab: React.FC = () => {
                     <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
                       ACTIVE
                     </span>
+                  ) : queued ? (
+                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                      QUEUED
+                    </span>
                   ) : (
                     <span className="text-xs font-mono text-purple-300">
                       {mod.cost} Rift Shards
@@ -110,10 +125,14 @@ export const RiftModsTab: React.FC = () => {
 
               <button
                 onClick={() => activateRiftMod(id)}
-                disabled={active || !canAfford}
+                disabled={active || queued || !canAfford}
                 className="w-full py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-xs transition cursor-pointer"
               >
-                {active ? 'Attached to Current Loop' : `Attach Modifier (${mod.cost} Shards)`}
+                {active
+                  ? 'Active'
+                  : queued
+                    ? 'Queued Until Next Portal Clear'
+                    : `Queue Modifier (${mod.cost} Shards)`}
               </button>
             </div>
           );

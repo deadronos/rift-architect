@@ -414,19 +414,18 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     activateRiftMod: (modId) => {
       const s = simRuntime.state;
-      if (s.activeRiftMods.includes(modId)) return;
+      if (
+        typeof modId !== 'string' ||
+        !Object.hasOwn(RIFT_MODIFIERS, modId) ||
+        s.activeRiftMods.includes(modId) ||
+        s.queuedRiftMods.includes(modId)
+      )
+        return;
       const def = RIFT_MODIFIERS[modId];
-      if (!def || s.riftShards < def.cost) return;
+      if (s.riftShards < def.cost) return;
       s.riftShards -= def.cost;
-      s.activeRiftMods.push(modId);
-      const stats = computeHeroStats(s, simRuntime.world.hero.buffs);
-      simRuntime.world.hero.maxHp = stats.maxHp;
-      simRuntime.world.hero.hp = Math.min(simRuntime.world.hero.hp, stats.maxHp);
-      pushLog(
-        s,
-        'system',
-        `Attached Rift Modifier: ${def.name} (${def.riskText} / ${def.rewardText}).`,
-      );
+      s.queuedRiftMods.push(modId);
+      pushLog(s, 'system', `Queued ${def.name} for the encounter after your next portal clear.`);
     },
 
     buyParagonNode: (nodeId) => {
