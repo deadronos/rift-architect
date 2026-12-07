@@ -109,7 +109,10 @@ function spawnLootFromEnemy(
 
   // Item drops (quantity scaled by Streak + Rift Mod dropQtyBonus)
   const baseDropChance = enemy.kind === 'boss' ? 2.2 : enemy.kind === 'elite' ? 0.65 : 0.16;
-  const totalDropExpectation = baseDropChance * (1 + streakQty + mods.dropQtyBonus);
+  // Give a fresh bag time for gear decisions while keeping at least one drop per boss.
+  const earlyDropScale = Math.min(1, 0.6 + Math.max(0, state.floor - 6) * 0.08);
+  const totalDropExpectation =
+    baseDropChance * earlyDropScale * (1 + streakQty + mods.dropQtyBonus);
   let dropCount = Math.floor(totalDropExpectation);
   if (rng() < totalDropExpectation - dropCount) dropCount += 1;
 

@@ -42,17 +42,17 @@ describe('simulation characterization', () => {
     }
 
     expect(transitions).toEqual([
-      ['boss', 1, 183, 19, 271],
-      ['portal', 1, 219, 7, 330],
-      ['boss', 2, 377, 42, 499],
-      ['portal', 2, 407, 5, 557],
-      ['boss', 3, 576, 63, 780],
-      ['portal', 3, 622, 10, 842],
+      ['boss', 1, 183, 19, 252],
+      ['portal', 1, 219, 6, 311],
+      ['boss', 2, 404, 38, 443],
+      ['portal', 2, 439, 4, 504],
+      ['boss', 3, 606, 64, 677],
+      ['portal', 3, 624, 4, 732],
     ]);
     expect(state.floor).toBe(4);
     expect(state.totalDeaths).toBe(0);
     expect(state.level).toBe(7);
-    expect(state.inventory.filter((item) => item.rarity === 'unique')).toHaveLength(2);
+    expect(state.inventory.filter((item) => item.rarity === 'unique')).toHaveLength(1);
   });
 
   it('fires only the first ready Gambit before movement and skips later phases on lethal damage', () => {

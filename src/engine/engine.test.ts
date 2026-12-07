@@ -13,6 +13,7 @@ import {
   computeHeroStats,
   computeParagonYield,
   getStreakDropQtyBonus,
+  monsterDamageForFloor,
   monsterHpForFloor,
 } from './stats';
 
@@ -36,12 +37,12 @@ describe('Rift Architect — Core Formulas', () => {
     expect(computeArmorDR(0, 10)).toBe(0);
   });
 
-  it('scales monster HP exponentially by 1.18^Floor', () => {
-    const f1 = monsterHpForFloor(1);
-    const f10 = monsterHpForFloor(10);
-    const f50 = monsterHpForFloor(50);
-    expect(f10 / f1).toBeCloseTo(Math.pow(1.18, 9), 1);
-    expect(f50).toBeGreaterThan(f10 * 500);
+  it('eases the mid-season enemy ramp and resumes the original growth after Floor 50', () => {
+    expect(monsterHpForFloor(10) / monsterHpForFloor(1)).toBeCloseTo(1.18 ** 9, 1);
+    expect(monsterHpForFloor(30) / monsterHpForFloor(20)).toBeLessThan(3);
+    expect(monsterDamageForFloor(30) / monsterDamageForFloor(20)).toBeLessThan(2.5);
+    expect(monsterHpForFloor(51) / monsterHpForFloor(50)).toBeCloseTo(1.18, 2);
+    expect(monsterDamageForFloor(51) / monsterDamageForFloor(50)).toBeCloseTo(1.135, 2);
   });
 
   it('calculates Paragon yield as floor((MaxFloor - 40)^1.5) when MaxFloor >= 50', () => {

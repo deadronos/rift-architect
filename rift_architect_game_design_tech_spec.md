@@ -68,7 +68,7 @@ Players spend **Rift Shards** to attach stackable modifiers to their current far
 
 ## 5. Progression & Prestige ("New Season")
 
-Monster HP scales exponentially ($1.18^{\text{Floor}}$) while gear scales polynomially, creating a natural wall around Floor 50–60 on Run 1.
+Monster HP and damage scale exponentially while gear scales polynomially. From Floors 21–50 the per-floor multipliers are 1.105 for HP and 1.065 for damage. Floors 2–20 and 51 onward use 1.18 and 1.135 respectively. See [the progression and inventory benchmark](docs/progression-balance.md) for first-season measurements.
 
 * **Reset Trigger:** Unlocks after clearing Floor 50. Wipes hero level, floor progress, and inventory.
 * **Paragon Currency:** Earned via $\lfloor (\text{MaxFloor} - 40)^{1.5} \rfloor$. Spent on a permanent passive tree (extra skill slots, filter logic gates, global multipliers, new Hero classes).
