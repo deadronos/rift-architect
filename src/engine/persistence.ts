@@ -1,4 +1,5 @@
 import { unzlibSync, zlibSync } from 'fflate';
+import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
 import type { GameState } from './types';
@@ -111,7 +112,10 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     state.log,
     state.lootFilter?.tier2Rules,
   ];
-  return collections.every((value) => value === undefined || Array.isArray(value));
+  if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
+  return state.lootFilter?.tier2Rules?.every((rule) =>
+    rule && typeof rule === 'object' && !Array.isArray(rule) && hasValidTier2RuleOptions(rule)
+  ) ?? true;
 }
 
 function decodeSave(encoded: string): { state: Partial<GameState>; pendingMutations?: unknown } {

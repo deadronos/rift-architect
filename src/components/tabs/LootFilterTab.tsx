@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Filter, Lock, Plus, ShieldAlert, Sliders, Trash2, Unlock } from 'lucide-react';
-import { LOOT_FILTER_UNLOCK_COSTS, RARITY_META, STAT_META } from '../../engine/data';
+import { EQUIPMENT_SLOTS, LOOT_FILTER_UNLOCK_COSTS, RARITY_META, STAT_META } from '../../engine/data';
 import { getMaxFilterRules } from '../../engine/stats';
-import { AutoEquipWeights, StatKey } from '../../engine/types';
+import { AutoEquipWeights, EquipmentSlot, StatKey } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 
 const STAT_KEYS = Object.keys(STAT_META) as StatKey[];
@@ -11,12 +11,13 @@ interface FilterNumberInputProps {
   value: number;
   onValueChange: (value: number) => void;
   className: string;
+  label?: string;
   min?: number;
   max?: number;
   step?: string;
 }
 
-function FilterNumberInput({ value, onValueChange, className, min, max, step }: FilterNumberInputProps) {
+function FilterNumberInput({ value, onValueChange, className, label, min, max, step }: FilterNumberInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
@@ -29,6 +30,7 @@ function FilterNumberInput({ value, onValueChange, className, min, max, step }: 
     <input
       ref={inputRef}
       type="number"
+      aria-label={label}
       defaultValue={value}
       min={min}
       max={max}
@@ -138,13 +140,14 @@ export const LootFilterTab: React.FC = () => {
         </p>
 
         <div className={`space-y-2.5 ${!lf.tier2Unlocked ? 'opacity-40 pointer-events-none' : ''}`}>
-          {lf.tier2Rules.map((rule) => (
+          {lf.tier2Rules.map((rule, index) => (
             <div
               key={rule.id}
               className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 flex flex-wrap items-center gap-2 text-xs"
             >
-              <span className="text-emerald-400 font-semibold">KEEP</span>
+              <span className="text-emerald-400 font-semibold">Rule {index + 1} · KEEP</span>
               <select
+                aria-label={`Rule ${index + 1} minimum rarity`}
                 value={rule.minRarity}
                 onChange={(e) =>
                   updateTier2Rule(rule.id, {
@@ -157,8 +160,20 @@ export const LootFilterTab: React.FC = () => {
                 <option value="rare">Rare+</option>
                 <option value="epic">Epic+</option>
               </select>
+              <select
+                aria-label={`Rule ${index + 1} equipment slot`}
+                value={rule.slot ?? ''}
+                onChange={(e) => updateTier2Rule(rule.id, { slot: (e.target.value || null) as EquipmentSlot | null })}
+                className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+              >
+                <option value="">Any Slot</option>
+                {EQUIPMENT_SLOTS.map(({ id, label }) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
               <span className="text-amber-400 font-semibold">IF</span>
               <select
+                aria-label={`Rule ${index + 1} first stat`}
                 value={rule.stat1}
                 onChange={(e) => updateTier2Rule(rule.id, { stat1: e.target.value as StatKey })}
                 className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
@@ -171,6 +186,7 @@ export const LootFilterTab: React.FC = () => {
               </select>
               <span className="text-slate-400">≥</span>
               <FilterNumberInput
+                label={`Rule ${index + 1} first threshold`}
                 value={rule.minVal1}
                 onValueChange={(minVal1) => updateTier2Rule(rule.id, { minVal1 })}
                 className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
@@ -185,12 +201,22 @@ export const LootFilterTab: React.FC = () => {
                   }
                   className="accent-amber-400"
                 />
-                AND
+                Second stat
               </label>
 
               {rule.useSecondStat && (
                 <>
                   <select
+                    aria-label={`Rule ${index + 1} stat operator`}
+                    value={rule.operator ?? 'and'}
+                    onChange={(e) => updateTier2Rule(rule.id, { operator: e.target.value === 'or' ? 'or' : 'and' })}
+                    className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                  >
+                    <option value="and">AND</option>
+                    <option value="or">OR</option>
+                  </select>
+                  <select
+                    aria-label={`Rule ${index + 1} second stat`}
                     value={rule.stat2}
                     onChange={(e) =>
                       updateTier2Rule(rule.id, { stat2: e.target.value as StatKey })
@@ -205,6 +231,7 @@ export const LootFilterTab: React.FC = () => {
                   </select>
                   <span className="text-slate-400">≥</span>
                   <FilterNumberInput
+                    label={`Rule ${index + 1} second threshold`}
                     value={rule.minVal2}
                     onValueChange={(minVal2) => updateTier2Rule(rule.id, { minVal2 })}
                     className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"

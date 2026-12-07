@@ -1,11 +1,13 @@
 import {
   CRAFTING_COSTS,
+  EQUIPMENT_SLOTS,
   INVENTORY_CAPACITY,
   LOOT_FILTER_UNLOCK_COSTS,
   PARAGON_NODES,
   RIFT_MODIFIERS,
+  STAT_META,
 } from './data';
-import { getSalvageValue, reforgeItem, upgradeItemRarity } from './loot';
+import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
 import { createSimWorld, pushLog, type SimWorld, triggerPrestige } from './simulation';
 import {
   computeHeroStats,
@@ -14,6 +16,7 @@ import {
   getParagonNodeCost,
 } from './stats';
 import type {
+  Affix,
   AutoEquipWeights,
   EquipmentSlot,
   GambitConditionId,
@@ -36,7 +39,7 @@ export interface PlayerActions {
   unequipSlot: (slot: EquipmentSlot) => void;
   salvageItem: (itemId: string) => void;
   salvageAllNonUnique: () => void;
-  craftReforge: (itemId: string, isEquipped: boolean) => void;
+  craftReforge: (itemId: string, isEquipped: boolean, lock?: Pick<Affix, 'stat' | 'value'>) => void;
   craftUpgrade: (itemId: string, isEquipped: boolean) => void;
   lockHeirloom: (slot: EquipmentSlot) => void;
   clearHeirloom: () => void;
@@ -54,7 +57,7 @@ export interface PlayerActions {
   unlockFilterTier: (tier: 1 | 2 | 3) => void;
   toggleAutoSalvageRarity: (rarity: 'common' | 'magic' | 'rare' | 'epic') => void;
   addTier2Rule: () => void;
-  updateTier2Rule: (id: string, patch: Partial<StatFilterRule>) => void;
+  updateTier2Rule: (id: string, patch: Partial<Omit<StatFilterRule, 'id'>>) => void;
   removeTier2Rule: (id: string) => void;
   toggleTier3AutoEquip: () => void;
   updateFilterWeight: (stat: keyof AutoEquipWeights, value: number) => void;
@@ -143,28 +146,31 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       pushLog(s, 'system', `Salvaged ${count} items for +${gained} Salvage Shards.`);
     },
 
-    craftReforge: (itemId, isEquipped) => {
+    craftReforge: (itemId, isEquipped, lock) => {
       const s = simRuntime.state;
-      if (s.salvageShards < CRAFTING_COSTS.reforgeRare) return;
-      if (isEquipped) {
-        for (const slot of Object.keys(s.equipment) as EquipmentSlot[]) {
-          const it = s.equipment[slot];
-          if (it && it.id === itemId && (it.rarity === 'rare' || it.rarity === 'epic')) {
-            s.salvageShards -= CRAFTING_COSTS.reforgeRare;
-            s.equipment[slot] = reforgeItem(it);
-            pushLog(s, 'system', `Reforged ${s.equipment[slot]!.name}.`);
-            return;
-          }
-        }
-      } else {
-        const idx = s.inventory.findIndex((i) => i.id === itemId);
-        if (idx === -1) return;
-        const it = s.inventory[idx];
-        if (it.rarity !== 'rare' && it.rarity !== 'epic') return;
-        s.salvageShards -= CRAFTING_COSTS.reforgeRare;
-        s.inventory[idx] = reforgeItem(it);
-        pushLog(s, 'system', `Reforged ${s.inventory[idx].name}.`);
+      const cost = lock === undefined ? CRAFTING_COSTS.reforgeRare : CRAFTING_COSTS.reforgeWithLock;
+      if (typeof isEquipped !== 'boolean' || s.salvageShards < cost) return;
+
+      const slot = isEquipped
+        ? EQUIPMENT_SLOTS.find(({ id }) => s.equipment[id]?.id === itemId)?.id
+        : undefined;
+      const index = isEquipped ? -1 : s.inventory.findIndex((item) => item.id === itemId);
+      const item = slot ? s.equipment[slot] : s.inventory[index];
+      if (!item || (item.rarity !== 'rare' && item.rarity !== 'epic')) return;
+
+      let lockedAffix: Affix | undefined;
+      if (lock !== undefined) {
+        if (!lock || typeof lock !== 'object' || Array.isArray(lock) || !Number.isFinite(lock.value)) return;
+        lockedAffix = item.affixes.find((affix) => affix.stat === lock.stat && affix.value === lock.value);
+        if (!lockedAffix) return;
       }
+
+      const reforged = reforgeItem(item, Math.random, lockedAffix);
+      s.salvageShards -= cost;
+      if (slot) s.equipment[slot] = reforged;
+      else s.inventory[index] = reforged;
+      const preserved = lockedAffix ? ` (kept ${lockedAffix.label})` : '';
+      pushLog(s, 'system', `Reforged ${reforged.name}${preserved}.`);
     },
 
     craftUpgrade: (itemId, isEquipped) => {
@@ -283,9 +289,16 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     addTier2Rule: () => {
       const s = simRuntime.state;
       if (s.lootFilter.tier2Rules.length >= getMaxFilterRules(s)) return;
+      const baseId = `rule_${Date.now().toString(36)}`;
+      let id = baseId;
+      for (let suffix = 1; s.lootFilter.tier2Rules.some((rule) => rule.id === id); suffix++) {
+        id = `${baseId}_${suffix}`;
+      }
       s.lootFilter.tier2Rules.push({
-        id: `rule_${Date.now().toString(36)}`,
+        id,
         minRarity: 'rare',
+        slot: null,
+        operator: 'and',
         stat1: 'weaponDamage',
         minVal1: 20,
         useSecondStat: false,
@@ -296,8 +309,28 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     updateTier2Rule: (id, patch) => {
       const rule = simRuntime.state.lootFilter.tier2Rules.find((r) => r.id === id);
-      if (!rule) return;
-      Object.assign(rule, patch);
+      if (!rule || !patch || typeof patch !== 'object' || Array.isArray(patch)) return;
+      const { slot, operator, minRarity, stat1, stat2, minVal1, minVal2, useSecondStat } = patch;
+      if (
+        !hasValidTier2RuleOptions(patch) ||
+        (minRarity !== undefined && minRarity !== 'magic' && minRarity !== 'rare' && minRarity !== 'epic') ||
+        (stat1 !== undefined && !Object.hasOwn(STAT_META, stat1)) ||
+        (stat2 !== undefined && !Object.hasOwn(STAT_META, stat2)) ||
+        (minVal1 !== undefined && !Number.isFinite(minVal1)) ||
+        (minVal2 !== undefined && !Number.isFinite(minVal2)) ||
+        (useSecondStat !== undefined && typeof useSecondStat !== 'boolean')
+      ) return;
+
+      Object.assign(rule, {
+        minRarity: minRarity ?? rule.minRarity,
+        stat1: stat1 ?? rule.stat1,
+        stat2: stat2 ?? rule.stat2,
+        minVal1: minVal1 ?? rule.minVal1,
+        minVal2: minVal2 ?? rule.minVal2,
+        useSecondStat: useSecondStat ?? rule.useSecondStat,
+        ...(slot !== undefined ? { slot } : {}),
+        ...(operator !== undefined ? { operator } : {}),
+      });
     },
 
     removeTier2Rule: (id) => {

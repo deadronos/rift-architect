@@ -509,6 +509,7 @@ export const LOOT_FILTER_UNLOCK_COSTS = {
 
 export const CRAFTING_COSTS = {
   reforgeRare: 25,
+  reforgeWithLock: 50,
   upgradeMagic: 35,
   empowerEpic: 90,
 };

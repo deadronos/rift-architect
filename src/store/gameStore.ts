@@ -95,7 +95,10 @@ export const useGameStore = create<GameStore>((set) => ({
   unequipSlot: (slot) => sendAction('unequipSlot', slot),
   salvageItem: (id) => sendAction('salvageItem', id),
   salvageAllNonUnique: () => sendAction('salvageAllNonUnique'),
-  craftReforge: (id, equipped) => sendAction('craftReforge', id, equipped),
+  craftReforge: (id, equipped, lock) => {
+    if (lock === undefined) sendAction('craftReforge', id, equipped);
+    else sendAction('craftReforge', id, equipped, lock);
+  },
   craftUpgrade: (id, equipped) => sendAction('craftUpgrade', id, equipped),
   lockHeirloom: (slot) => sendAction('lockHeirloom', slot),
   clearHeirloom: () => sendAction('clearHeirloom'),
