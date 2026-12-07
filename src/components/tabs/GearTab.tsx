@@ -100,11 +100,9 @@ export const GearTab: React.FC = () => {
                       : selectItem(null)
                   }
                   className={`text-left rounded-lg border p-2.5 transition cursor-pointer ${
-                    isSel
-                      ? 'ring-2 ring-amber-400/80 border-amber-400 bg-slate-800/90'
-                      : item && meta
-                        ? `${meta.border} ${meta.bg} hover:brightness-110`
-                        : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
+                    item && meta
+                      ? `${meta.border} ${meta.bg} ${isSel ? 'ring-2 ring-slate-200/80' : 'hover:brightness-110'}`
+                      : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400 mb-1">
@@ -120,7 +118,8 @@ export const GearTab: React.FC = () => {
                         {item.name}
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5 truncate">
-                        {item.affixes[0]?.label ?? '—'}
+                        {meta.label}
+                        {item.affixes[0] && ` · ${item.affixes[0].label}`}
                       </div>
                     </>
                   ) : (
@@ -186,7 +185,7 @@ export const GearTab: React.FC = () => {
                   <div className="text-[11px] text-slate-400 mb-2">
                     vs Equipped:{' '}
                     <span className={RARITY_META[equippedComparison.rarity].color}>
-                      {equippedComparison.name}
+                      {equippedComparison.name} ({RARITY_META[equippedComparison.rarity].label})
                     </span>{' '}
                     (Score {computeItemScore(equippedComparison, gameState.lootFilter.weights)})
                   </div>
@@ -342,14 +341,14 @@ export const GearTab: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
+        <div className="grid grid-cols-4 min-[400px]:grid-cols-5 sm:grid-cols-6 gap-2">
           {Array.from({ length: INVENTORY_CAPACITY }).map((_, idx) => {
             const item = gameState.inventory[idx];
             if (!item) {
               return (
                 <div
                   key={`empty_${idx}`}
-                  className="h-14 rounded-lg border border-slate-800/70 bg-slate-950/40"
+                  className="h-16 rounded-lg border border-slate-800/70 bg-slate-950/40"
                 />
               );
             }
@@ -364,20 +363,19 @@ export const GearTab: React.FC = () => {
                 key={item.id}
                 onClick={() => selectItem({ itemId: item.id, isEquipped: false })}
                 onDoubleClick={() => equipItem(item.id)}
-                title={`${item.name} (Double-click to equip)${preview ? `\nFilter Test Preview · ${preview.reason}` : ''}`}
-                className={`h-14 rounded-lg border p-1.5 text-left flex flex-col justify-between transition cursor-pointer ${
-                  isSel
-                    ? 'ring-2 ring-amber-400 border-amber-400 bg-slate-800'
-                    : `${meta.border} ${meta.bg} hover:brightness-115`
+                title={`${item.name} · ${meta.label} (Double-click to equip)${preview ? `\nFilter Test Preview · ${preview.reason}` : ''}`}
+                className={`h-16 rounded-lg border px-1 py-1.5 sm:px-1.5 text-left flex flex-col leading-tight transition cursor-pointer ${meta.border} ${meta.bg} ${
+                  isSel ? 'ring-2 ring-slate-200/80' : 'hover:brightness-115'
                 }`}
               >
-                <div className="flex items-center justify-between text-[9px] uppercase text-slate-400">
-                  <span>{item.slot}</span>
-                  <span className="font-mono">i{item.itemLevel}</span>
+                <div className="flex items-center justify-between gap-0.5 text-[9px] uppercase text-slate-400">
+                  <span className="truncate">{item.slot}</span>
+                  <span className="shrink-0 font-mono">i{item.itemLevel}</span>
                 </div>
                 <div className={`text-[11px] font-semibold truncate ${meta.color}`}>
                   {item.name}
                 </div>
+                <span className="text-[10px] text-slate-300">{meta.label}</span>
                 {matchedRule && preview && (
                   <span
                     title={`Filter Test Preview · ${preview.reason}`}

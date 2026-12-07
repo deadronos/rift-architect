@@ -40,10 +40,10 @@ export const RARITY_META: Record<
   },
   rare: {
     label: 'Rare',
-    color: 'text-amber-400',
-    hex: '#fbbf24',
-    border: 'border-amber-500/70',
-    bg: 'bg-amber-950/45',
+    color: 'text-yellow-300',
+    hex: '#ffdf20',
+    border: 'border-yellow-400/70',
+    bg: 'bg-yellow-950/45',
     salvageValue: 20,
   },
   epic: {
