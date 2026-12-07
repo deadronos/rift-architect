@@ -14,10 +14,11 @@ import {
   EQUIPMENT_SLOTS,
   INVENTORY_CAPACITY,
   RARITY_META,
+  STAT_META,
 } from '../../engine/data';
 import { evaluateLootFilter, getSalvageValue } from '../../engine/loot';
-import { computeItemScore } from '../../engine/stats';
-import { Affix, EquipmentSlot, Item } from '../../engine/types';
+import { computeItemScore, getItemStatValue } from '../../engine/stats';
+import { Affix, AutoEquipWeights, EquipmentSlot, Item } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 import { Dialog } from '../Dialog';
 import { BulkSalvageDialog } from './BulkSalvageDialog';
@@ -49,6 +50,87 @@ interface BulkSalvagePreview {
   itemIds: string[];
   count: number;
   totalShards: number;
+}
+
+function EquippedComparison({
+  item,
+  equipped,
+  weights,
+}: {
+  item: Item;
+  equipped: Item;
+  weights: AutoEquipWeights;
+}) {
+  const statKeys = new Set([...item.affixes, ...equipped.affixes].map(({ stat }) => stat));
+  const equippedRarity = RARITY_META[equipped.rarity];
+
+  return (
+    <div className="space-y-2 border-t border-slate-700/80 pt-2">
+      <p className="text-xs text-slate-300">
+        Equipped <span className={`font-semibold ${equippedRarity.color}`}>{equipped.name}</span>
+        {' · '}
+        {equippedRarity.label}
+      </p>
+      <table className="w-full text-left text-xs" aria-label="Compare item with equipped gear">
+        <thead className="text-slate-400">
+          <tr>
+            <th scope="col" className="py-1 font-medium">
+              Stat
+            </th>
+            <th scope="col" className="py-1 pl-2 text-right font-medium">
+              Selected
+            </th>
+            <th scope="col" className="py-1 pl-2 text-right font-medium">
+              Equipped
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-800">
+          {Array.from(statKeys, (stat) => {
+            const { label, suffix } = STAT_META[stat];
+            const selectedValue = getItemStatValue(item, stat);
+            const equippedValue = getItemStatValue(equipped, stat);
+            const valueClass =
+              selectedValue > equippedValue
+                ? 'text-emerald-300'
+                : selectedValue < equippedValue
+                  ? 'text-rose-300'
+                  : 'text-slate-200';
+
+            return (
+              <tr key={stat}>
+                <th scope="row" className="py-1 font-medium text-slate-300">
+                  {label}
+                </th>
+                <td className={`py-1 pl-2 text-right font-semibold tabular-nums ${valueClass}`}>
+                  {selectedValue}
+                  {suffix}
+                </td>
+                <td className="py-1 pl-2 text-right tabular-nums text-slate-400">
+                  {equippedValue}
+                  {suffix}
+                </td>
+              </tr>
+            );
+          })}
+          <tr className="text-slate-400">
+            <th scope="row" className="py-1 font-medium">
+              Loot filter score
+            </th>
+            <td className="py-1 pl-2 text-right tabular-nums">{computeItemScore(item, weights)}</td>
+            <td className="py-1 pl-2 text-right tabular-nums">
+              {computeItemScore(equipped, weights)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      {equipped.uniqueDescription && (
+        <p className="text-xs leading-relaxed text-orange-200">
+          Equipped effect · {equipped.uniqueDescription}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export const GearTab: React.FC = () => {
@@ -158,73 +240,70 @@ export const GearTab: React.FC = () => {
     return (
       <>
         <div>
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <div>
-              <div
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3
                 id={inSheet ? sheetTitleId : undefined}
-                className={`text-sm font-bold ${RARITY_META[selectedItem.rarity].color}`}
+                className={`break-words text-base leading-tight font-bold ${RARITY_META[selectedItem.rarity].color}`}
               >
                 {selectedItem.isHeirloom && '★ '}
                 {selectedItem.name}
-              </div>
-              <div className="text-[11px] text-slate-400 capitalize flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                <span>
+              </h3>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
+                <span className="font-semibold capitalize text-slate-200">
                   {RARITY_META[selectedItem.rarity].label} {selectedItem.slot}
                 </span>
-                <span>·</span>
-                <span className="font-mono">iLvl {selectedItem.itemLevel}</span>
-                <span>·</span>
+                <span>iLvl {selectedItem.itemLevel}</span>
                 <span
                   className={
                     gameState.level < selectedItem.requiredLevel && !selectedItem.isHeirloom
-                      ? 'text-rose-400 font-semibold'
-                      : 'text-slate-400'
+                      ? 'font-semibold text-rose-300'
+                      : undefined
                   }
                 >
                   Req Lv {selectedItem.isHeirloom ? '1 (Heirloom)' : selectedItem.requiredLevel}
                 </span>
-              </div>
+              </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="text-right font-mono text-[11px] text-amber-300/90 bg-slate-950/70 px-2 py-1 rounded border border-slate-800">
-                Score {computeItemScore(selectedItem, gameState.lootFilter.weights)}
-              </div>
-              {inSheet && (
-                <button
-                  type="button"
-                  onClick={() => selectItem(null)}
-                  aria-label="Close item details"
-                  className="p-1 rounded text-slate-400 hover:text-slate-100 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Affixes */}
-          <div className="space-y-1 my-2.5 bg-slate-950/60 border border-slate-800/80 rounded-lg p-2.5">
-            {selectedItem.affixes.map((aff, i) => (
-              <div key={i} className="text-xs text-slate-200 font-mono">
-                {aff.label}
-              </div>
-            ))}
-            {selectedItem.uniqueDescription && (
-              <div className="mt-2 pt-2 border-t border-orange-500/30 text-xs text-orange-300 flex items-start gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-orange-400" />
-                <span>{selectedItem.uniqueDescription}</span>
-              </div>
+            {inSheet && (
+              <button
+                type="button"
+                onClick={() => selectItem(null)}
+                aria-label="Close item details"
+                className="shrink-0 rounded p-2 text-slate-300 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
             )}
           </div>
 
-          {equippedComparison && (
-            <div className="text-[11px] text-slate-400 mb-2">
-              vs Equipped:{' '}
-              <span className={RARITY_META[equippedComparison.rarity].color}>
-                {equippedComparison.name} ({RARITY_META[equippedComparison.rarity].label})
-              </span>{' '}
-              (Score {computeItemScore(equippedComparison, gameState.lootFilter.weights)})
+          {equippedComparison ? (
+            <EquippedComparison
+              item={selectedItem}
+              equipped={equippedComparison}
+              weights={gameState.lootFilter.weights}
+            />
+          ) : (
+            <div className="space-y-1 border-t border-slate-700/80 pt-2">
+              {selectedItem.affixes.map((aff, i) => (
+                <div key={i} className="text-xs text-slate-200">
+                  {aff.label}
+                </div>
+              ))}
+              <p className="text-xs text-slate-400">
+                Loot filter score {computeItemScore(selectedItem, gameState.lootFilter.weights)}
+              </p>
             </div>
+          )}
+
+          {selectedItem.uniqueDescription && (
+            <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-orange-200">
+              <Sparkles className="mt-0.5 size-3.5 shrink-0 text-orange-400" aria-hidden="true" />
+              <span>
+                {equippedComparison && 'Selected effect · '}
+                {selectedItem.uniqueDescription}
+              </span>
+            </p>
           )}
         </div>
 
@@ -240,7 +319,7 @@ export const GearTab: React.FC = () => {
                   selectItem({ source: 'inventory', itemId: selectedItem.id });
                   if (inSheet) selectItem(null);
                 }}
-                className="flex-1 px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                className="min-h-9 flex-1 px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
               >
                 {bagIsFull ? 'Free Bag Space to Claim' : 'Claim to Inventory'}
               </button>
@@ -255,7 +334,7 @@ export const GearTab: React.FC = () => {
                   disabled={
                     gameState.level < selectedItem.requiredLevel && !selectedItem.isHeirloom
                   }
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                  className="min-h-9 flex-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
                 >
                   Equip Item
                 </button>
@@ -275,7 +354,7 @@ export const GearTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => selectedSlot && lockHeirloom(selectedSlot)}
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/60 text-orange-200 font-medium text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  className="min-h-9 flex-1 px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/60 text-orange-200 font-medium text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
                   <Lock className="w-3.5 h-3.5" /> Lock as Heirloom
                 </button>
@@ -391,31 +470,31 @@ export const GearTab: React.FC = () => {
                       ? selectItem({ source: 'equipped', itemId: item.id, slot: id })
                       : selectItem(null)
                   }
-                  className={`text-left rounded-lg border p-2.5 transition cursor-pointer ${
+                  title={item?.name}
+                  aria-pressed={item ? isSel : undefined}
+                  className={`min-w-0 text-left rounded-lg border p-2 transition cursor-pointer ${
                     item && meta
                       ? `${meta.border} ${meta.bg} ${isSel ? 'ring-2 ring-slate-200/80' : 'hover:brightness-110'}`
                       : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400 mb-1">
-                    <span>{label}</span>
-                    {item && (
-                      <span className="font-mono text-slate-500">iLvl {item.itemLevel}</span>
-                    )}
-                  </div>
                   {item && meta ? (
                     <>
-                      <div className={`text-xs font-semibold truncate ${meta.color}`}>
+                      <div
+                        className={`line-clamp-2 break-words text-xs font-semibold ${meta.color}`}
+                      >
                         {item.isHeirloom && '★ '}
                         {item.name}
                       </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 truncate">
-                        {meta.label}
-                        {item.affixes[0] && ` · ${item.affixes[0].label}`}
+                      <div className="mt-0.5 text-[11px] text-slate-300">
+                        {meta.label} · {label}
                       </div>
                     </>
                   ) : (
-                    <div className="text-xs text-slate-600 italic py-1">Empty Slot</div>
+                    <>
+                      <div className="text-xs font-medium text-slate-400">{label}</div>
+                      <div className="text-[11px] text-slate-500">Empty slot</div>
+                    </>
                   )}
                 </button>
               );
@@ -424,7 +503,7 @@ export const GearTab: React.FC = () => {
         </div>
 
         {/* Desktop Item Inspector & Crafting Bench (mobile uses bottom sheet dialog) */}
-        <div className="hidden lg:flex xl:col-span-6 bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex-col justify-between">
+        <div className="hidden lg:flex xl:col-span-6 bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 gap-3 flex-col justify-between">
           {renderInspectorBody(false)}
         </div>
       </div>
@@ -467,17 +546,13 @@ export const GearTab: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-4 min-[400px]:grid-cols-5 sm:grid-cols-6 gap-2">
-          {Array.from({ length: INVENTORY_CAPACITY }).map((_, idx) => {
-            const item = gameState.inventory[idx];
-            if (!item) {
-              return (
-                <div
-                  key={`empty_${idx}`}
-                  className="h-16 rounded-lg border border-slate-800/70 bg-slate-950/40"
-                />
-              );
-            }
+        {gameState.inventory.length === 0 && (
+          <p className="rounded-lg border border-dashed border-slate-800 px-3 py-4 text-xs text-slate-400">
+            Inventory is empty
+          </p>
+        )}
+        <div className="grid grid-cols-2 min-[370px]:grid-cols-3 sm:grid-cols-5 2xl:grid-cols-6 gap-2">
+          {gameState.inventory.map((item) => {
             const meta = RARITY_META[item.rarity];
             const isSel =
               !selectedIsEquipped && !selectedIsOverflow && selected?.itemId === item.id;
@@ -494,18 +569,18 @@ export const GearTab: React.FC = () => {
                   if (!isMobile) equipItem(item.id);
                 }}
                 title={`${item.name} · ${meta.label}${isMobile ? '' : ' (Double-click to equip)'}${preview ? `\nFilter Test Preview · ${preview.reason}` : ''}`}
-                className={`h-16 rounded-lg border px-1 py-1.5 sm:px-1.5 text-left flex flex-col leading-tight transition cursor-pointer ${meta.border} ${meta.bg} ${
+                aria-pressed={isSel}
+                className={`min-h-16 min-w-0 rounded-lg border p-2 text-left flex flex-col justify-center leading-tight transition cursor-pointer ${meta.border} ${meta.bg} ${
                   isSel ? 'ring-2 ring-slate-200/80' : 'hover:brightness-115'
                 }`}
               >
-                <div className="flex items-center justify-between gap-0.5 text-[9px] uppercase text-slate-400">
-                  <span className="truncate">{item.slot}</span>
-                  <span className="shrink-0 font-mono">i{item.itemLevel}</span>
-                </div>
-                <div className={`text-[11px] font-semibold truncate ${meta.color}`}>
+                <div className={`line-clamp-2 break-words text-xs font-semibold ${meta.color}`}>
+                  {item.isHeirloom && '★ '}
                   {item.name}
                 </div>
-                <span className="text-[10px] text-slate-300">{meta.label}</span>
+                <span className="mt-0.5 text-[11px] capitalize text-slate-300">
+                  {meta.label} · {item.slot}
+                </span>
                 {matchedRule && preview && (
                   <span
                     title={`Filter Test Preview · ${preview.reason}`}
@@ -526,7 +601,7 @@ export const GearTab: React.FC = () => {
           onClose={() => selectItem(null)}
           labelledBy={sheetTitleId}
           backdropClassName="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center p-2 sm:p-4"
-          panelClassName="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-4 shadow-2xl space-y-3"
+          panelClassName="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[85dvh] overflow-y-auto p-4 shadow-2xl space-y-3"
         >
           {renderInspectorBody(true)}
         </Dialog>

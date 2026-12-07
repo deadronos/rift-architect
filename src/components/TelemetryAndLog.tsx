@@ -1,5 +1,4 @@
 import React from 'react';
-import { Flame, Shield, Sparkles, Swords, Wind } from 'lucide-react';
 import { MAX_STREAK_STACKS } from '../engine/data';
 import { getCertifiedClearRate, getOfflineClearHistory } from '../engine/simulation';
 import { useGameStore } from '../store/gameStore';
@@ -15,12 +14,10 @@ export const TelemetryAndLog: React.FC = () => {
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-[#0d1018]">
       {/* Telemetry Strip */}
-      <div className="grid grid-cols-3 gap-2 p-3 border-b border-slate-800/80">
-        <div className="bg-slate-900/75 border border-slate-800/90 rounded-lg px-2.5 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <Swords className="w-3 h-3 text-amber-400" /> Base DPS
-          </div>
-          <div className="text-sm font-mono font-semibold text-amber-300 mt-0.5">
+      <div className="grid grid-cols-3 gap-y-1 divide-x divide-slate-800 border-b border-slate-800/80 px-2 py-2">
+        <div className="min-w-0 px-2">
+          <div className="text-[10px] font-medium text-slate-400">Base DPS</div>
+          <div className="text-xs font-semibold tabular-nums text-slate-300">
             {Math.round(stats.baseDps).toLocaleString()}
           </div>
           <div className="text-[10px] text-slate-500 font-mono">
@@ -28,11 +25,9 @@ export const TelemetryAndLog: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-slate-900/75 border border-slate-800/90 rounded-lg px-2.5 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <Shield className="w-3 h-3 text-sky-400" /> Effective HP
-          </div>
-          <div className="text-sm font-mono font-semibold text-sky-300 mt-0.5">
+        <div className="min-w-0 px-2">
+          <div className="text-[10px] font-medium text-slate-400">Effective HP</div>
+          <div className="text-xs font-semibold tabular-nums text-slate-300">
             {stats.ehp.toLocaleString()}
           </div>
           <div className="text-[10px] text-slate-500 font-mono">
@@ -40,30 +35,25 @@ export const TelemetryAndLog: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-slate-900/75 border border-slate-800/90 rounded-lg px-2.5 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <Flame className="w-3 h-3 text-orange-400" /> Streak
-          </div>
-          <div className="text-sm font-mono font-semibold text-orange-300 mt-0.5">
-            +{streakPct}% Qty
-          </div>
+        <div className="min-w-0 px-2">
+          <div className="text-[10px] font-medium text-slate-400">Streak</div>
+          <div className="text-xs font-semibold tabular-nums text-slate-300">+{streakPct}% Qty</div>
           <div className="text-[10px] text-slate-500 font-mono">
             {gameState.streak} clears (max +200%)
           </div>
         </div>
 
-        <div className="bg-slate-900/60 border border-slate-800/80 rounded-md px-2.5 py-1.5 flex flex-wrap gap-x-2 items-center justify-between col-span-3 text-[11px]">
+        <div className="col-span-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-x-0 px-2 pt-1 text-[11px]">
           <span className="text-slate-400 flex items-center gap-1">
-            <Wind className="w-3 h-3 text-emerald-400" /> Move{' '}
-            <strong className="text-slate-200 font-mono">{stats.moveSpeed.toFixed(1)}u/s</strong>
+            Move{' '}
+            <strong className="text-slate-300 tabular-nums">{stats.moveSpeed.toFixed(1)}u/s</strong>
           </span>
           <span className="text-slate-400 flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-purple-400" /> MF{' '}
-            <strong className="text-purple-300 font-mono">+{stats.magicFind}%</strong>
+            MF <strong className="text-slate-300 tabular-nums">+{stats.magicFind}%</strong>
           </span>
           <span className="text-slate-400">
             Certified:{' '}
-            <strong className="text-slate-200 font-mono">
+            <strong className="text-slate-300 tabular-nums">
               {certified
                 ? `${certified.floorsPerMin.toFixed(1)} floors/min · ${Math.round(certified.survivalRate * 100)}% survival`
                 : `${clearHistory.length}/3 clears`}
