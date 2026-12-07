@@ -3,7 +3,6 @@ import {
   ArrowUpCircle,
   Hammer,
   Lock,
-  PackageOpen,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -15,13 +14,14 @@ import {
   EQUIPMENT_SLOTS,
   INVENTORY_CAPACITY,
   RARITY_META,
-  UNIQUE_CLAIM_OVERFLOW_CAPACITY,
 } from '../../engine/data';
 import { evaluateLootFilter, getSalvageValue } from '../../engine/loot';
 import { computeItemScore } from '../../engine/stats';
 import { Affix, EquipmentSlot, Item } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 import { Dialog } from '../Dialog';
+import { BulkSalvageDialog } from './BulkSalvageDialog';
+import { UniqueClaimOverflow } from './UniqueClaimOverflow';
 
 function useIsMobileViewport(): boolean {
   const [isMobile, setIsMobile] = useState(() =>
@@ -66,8 +66,6 @@ export const GearTab: React.FC = () => {
   const isMobile = useIsMobileViewport();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sheetTitleId = useId();
-  const bulkTitleId = useId();
-  const bulkCancelRef = useRef<HTMLButtonElement>(null);
 
   const [selected, setSelected] = useState<SelectedItemRef | null>(null);
   const [affixLock, setAffixLock] = useState<{
@@ -431,71 +429,15 @@ export const GearTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Unique Claim Overflow (#26) */}
       {gameState.uniqueClaimOverflow.length > 0 && (
-        <section
-          aria-label="Unique Claim Overflow"
-          className="bg-orange-950/25 border border-orange-500/50 rounded-xl p-3.5 space-y-2.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <PackageOpen className="w-4 h-4 text-orange-400 shrink-0" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-orange-200">
-                Unique Claim Overflow
-              </h3>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-orange-950/80 border border-orange-500/50 text-orange-300">
-                {gameState.uniqueClaimOverflow.length} / {UNIQUE_CLAIM_OVERFLOW_CAPACITY}
-              </span>
-            </div>
-            <button
-              type="button"
-              disabled={bagIsFull}
-              onClick={claimAllOverflow}
-              className="px-2.5 py-1 rounded-md bg-orange-500 hover:bg-orange-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-[11px] transition cursor-pointer"
-            >
-              Claim All
-            </button>
-          </div>
-          <p className="text-[11px] text-orange-200/80">
-            Inventory was full when these Uniques dropped. Free bag space to claim them without
-            losing other gear.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {gameState.uniqueClaimOverflow.map((item) => {
-              const meta = RARITY_META[item.rarity];
-              const isSel = selectedIsOverflow && selected?.itemId === item.id;
-              return (
-                <div
-                  key={item.id}
-                  className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 ${meta.border} ${meta.bg} ${
-                    isSel ? 'ring-2 ring-orange-200/80' : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => selectItem({ source: 'overflow', itemId: item.id })}
-                    className="min-w-0 text-left flex-1 cursor-pointer"
-                  >
-                    <div className={`text-xs font-semibold truncate ${meta.color}`}>
-                      {item.name}
-                    </div>
-                    <div className="text-[10px] text-slate-400 uppercase font-mono">
-                      {item.slot} · iLvl {item.itemLevel}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={bagIsFull}
-                    onClick={() => claimOverflowItem(item.id)}
-                    className="shrink-0 px-2.5 py-1 rounded bg-orange-500/90 hover:bg-orange-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-[11px] transition cursor-pointer"
-                  >
-                    Claim
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <UniqueClaimOverflow
+          items={gameState.uniqueClaimOverflow}
+          bagIsFull={bagIsFull}
+          selectedId={selectedIsOverflow ? selected?.itemId : undefined}
+          onInspect={(itemId) => selectItem({ source: 'overflow', itemId })}
+          onClaim={claimOverflowItem}
+          onClaimAll={claimAllOverflow}
+        />
       )}
 
       {/* 30-Slot Inventory Grid */}
@@ -590,67 +532,13 @@ export const GearTab: React.FC = () => {
         </Dialog>
       )}
 
-      {/* Bulk Salvage Preview & Confirmation Dialog (#29 + #30) */}
       {bulkPreview && (
-        <Dialog
-          onClose={() => setBulkPreview(null)}
-          labelledBy={bulkTitleId}
-          initialFocusRef={bulkCancelRef}
-          panelClassName="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 id={bulkTitleId} className="text-base font-bold text-slate-100">
-              Confirm Bulk Salvage
-            </h2>
-            <button
-              type="button"
-              onClick={() => setBulkPreview(null)}
-              aria-label="Close bulk salvage dialog"
-              className="text-slate-400 hover:text-slate-100 cursor-pointer p-1 rounded"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Eligible items</span>
-              <strong className="font-mono text-slate-100">{bulkPreview.count}</strong>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Salvage Shards gained</span>
-              <strong className="font-mono text-emerald-300">
-                +{bulkPreview.totalShards.toLocaleString()}
-              </strong>
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Unique and Heirloom items are never salvaged. Only the {bulkPreview.count} item
-            {bulkPreview.count === 1 ? '' : 's'} shown in this preview will be salvaged; any new
-            drops added while this dialog is open will be kept.
-          </p>
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              ref={bulkCancelRef}
-              type="button"
-              onClick={() => setBulkPreview(null)}
-              className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={confirmingBulk}
-              onClick={handleConfirmBulkSalvage}
-              className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-xs font-semibold text-white transition cursor-pointer"
-            >
-              Salvage {bulkPreview.count} Item{bulkPreview.count === 1 ? '' : 's'} (+
-              {bulkPreview.totalShards.toLocaleString()} Shards)
-            </button>
-          </div>
-        </Dialog>
+        <BulkSalvageDialog
+          preview={bulkPreview}
+          confirming={confirmingBulk}
+          onCancel={() => setBulkPreview(null)}
+          onConfirm={handleConfirmBulkSalvage}
+        />
       )}
     </div>
   );
