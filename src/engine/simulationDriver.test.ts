@@ -82,6 +82,16 @@ describe('simulation worker driver', () => {
     expect(latestState().tick).toBe(2440);
   });
 
+  it('marks a replaced encounter without advancing its revision on normal ticks', () => {
+    const { driver, events, advance } = harness();
+    const latestRevision = () => events.filter(event => event.type === 'render').at(-1)?.frame.encounterRevision;
+    const initial = latestRevision();
+    advance(100);
+    expect(latestRevision()).toBe(initial);
+    driver.receive({ type: 'replace', mutationId: 1 });
+    expect(latestRevision()).toBeGreaterThan(initial!);
+  });
+
   it('continues ticking and autosaving after the wall clock rolls back', () => {
     const { advance, latestState, events } = harness(100_000);
     advance(5000, -30_000);

@@ -52,7 +52,7 @@ interface MovingPosition extends Position {
   prevZ: number;
 }
 
-export function buildRenderFrame(state: GameState, world: SimWorld) {
+export function buildRenderFrame(state: GameState, world: SimWorld, encounterRevision = 0) {
   function position({ x, z }: Position): Position {
     return { x, z };
   }
@@ -64,6 +64,7 @@ export function buildRenderFrame(state: GameState, world: SimWorld) {
   const { floorData, hero } = world;
   return {
     tick: state.tick,
+    encounterRevision,
     paused: state.paused,
     simSpeed: state.simSpeed,
     world: {
