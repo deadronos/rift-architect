@@ -4,15 +4,20 @@ import { createSimulationDriver, type SimulationEvent } from './simulationDriver
 
 function harness(start = 1000) {
   let now = start;
+  let monotonicMs = 0;
   const events: SimulationEvent[] = [];
-  const driver = createSimulationDriver((event) => events.push(structuredClone(event)), () => now);
+  const driver = createSimulationDriver(
+    (event) => events.push(structuredClone(event)),
+    () => ({ wallMs: now, monotonicMs }),
+  );
   const state = createInitialGameState();
   driver.receive({ type: 'init', state, elapsedSeconds: 0, visible: true });
   return {
     driver,
     events,
-    advance(ms: number) {
-      now += ms;
+    advance(ms: number, clockAdjustment = 0) {
+      now += ms + clockAdjustment;
+      monotonicMs += ms;
       driver.pump();
     },
     latestState() {
@@ -49,11 +54,36 @@ describe('simulation worker driver', () => {
   });
 
   it('bounds live work after suspension and publishes only the current frame', () => {
-    const { events, advance, latestState } = harness();
+    const { driver, events, advance, latestState } = harness();
     events.length = 0;
     advance(60 * 60 * 1000);
-    expect(latestState().tick).toBe(300);
+    expect(events).toHaveLength(0);
+    driver.pump();
+    expect(latestState().tick).toBe(600);
     expect(events.filter((event) => event.type === 'render')).toHaveLength(1);
+  });
+
+  it('replays a 61-second timer batch at 4x before applying queued commands', () => {
+    const { driver, events, advance, latestState } = harness();
+    driver.receive({ type: 'action', action: ['setSimSpeed', 4] });
+    events.length = 0;
+    advance(61_000);
+    driver.receive({ type: 'action', action: ['togglePaused'] });
+    expect(events).toHaveLength(0);
+    for (let i = 0; i < 7; i++) driver.pump();
+    expect(latestState()).toMatchObject({ tick: 2440, paused: true });
+    advance(5000);
+    expect(latestState().tick).toBe(2440);
+  });
+
+  it('continues ticking and autosaving after the wall clock rolls back', () => {
+    const { advance, latestState, events } = harness(100_000);
+    advance(5000, -30_000);
+    expect(latestState().tick).toBe(50);
+    expect(events.at(-1)).toMatchObject({ type: 'checkpoint', savedAt: 75_000 });
+    advance(5000);
+    expect(latestState().tick).toBe(100);
+    expect(events.at(-1)).toMatchObject({ type: 'checkpoint', savedAt: 80_000 });
   });
 
   it('resets queued progress for a replacement and preserves failed import state', () => {

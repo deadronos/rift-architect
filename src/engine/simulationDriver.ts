@@ -19,6 +19,7 @@ import type { GameState, HeroDerivedStats, OfflineReport } from './types';
 const UI_UPDATE_MS = 250;
 const AUTOSAVE_MS = 5000;
 const MAX_TICKS_PER_WAKE = 300;
+const LIVE_REPLAY_MS = 60_000;
 const MIN_OFFLINE_MS = 30_000;
 
 export type SimulationCommand =
@@ -50,14 +51,17 @@ export type SimulationEvent =
 
 export function createSimulationDriver(
   emit: (event: SimulationEvent) => void,
-  now = Date.now
+  now = () => ({ wallMs: Date.now(), monotonicMs: performance.now() })
 ) {
   let runtime: ReturnType<typeof initRuntime> | undefined;
   let visible = true;
-  let lastWake = 0;
+  let lastWake = now();
+  let elapsedSinceInit = 0;
   let lastSave = 0;
   let lastUiUpdate = 0;
   let accumulatorMs = 0;
+  let pendingOfflineMs = 0;
+  const queuedCommands: Exclude<SimulationCommand, { type: 'init' }>[] = [];
 
   function initRuntime(state: GameState) {
     const next = { state, world: createSimWorld(state) };
@@ -72,74 +76,65 @@ export function createSimulationDriver(
 
   function publishCheckpoint(save: boolean) {
     if (!runtime) return;
-    if (save) lastSave = lastWake;
-    lastUiUpdate = lastWake;
+    if (save) lastSave = elapsedSinceInit;
+    lastUiUpdate = elapsedSinceInit;
     const { state, world } = runtime;
     emit({
       type: 'checkpoint',
       state,
       stats: computeHeroStats(state, world.hero.buffs),
       hud: buildHudSnapshot(world),
-      savedAt: lastWake,
+      savedAt: lastWake.wallMs,
       save,
     });
   }
 
-  function advance() {
-    if (!runtime) return { rendered: false, recovered: false };
-    const time = Math.max(lastWake, now());
-    const elapsed = time - lastWake;
+  function pump() {
+    if (!runtime) return;
+    const time = now();
+    // The monotonic clock keeps ticks moving if the wall clock rolls back. The
+    // wall clock also measures system sleep on platforms that pause performance.now().
+    const elapsed = Math.max(0, time.wallMs - lastWake.wallMs, time.monotonicMs - lastWake.monotonicMs);
     lastWake = time;
+    elapsedSinceInit += elapsed;
 
     const { state, world } = runtime;
-    if (state.paused) return { rendered: false, recovered: false };
+    let ticks = 0;
+    let report: OfflineReport | null = null;
+    if (!state.paused) {
+      // Replay ordinary timer batching exactly. After a longer suspension, use
+      // the certified rate for the time beyond the live replay window.
+      const liveElapsed = elapsed < LIVE_REPLAY_MS + MIN_OFFLINE_MS ? elapsed : LIVE_REPLAY_MS;
+      accumulatorMs += liveElapsed * state.simSpeed;
+      pendingOfflineMs += elapsed - liveElapsed;
 
-    // Bound a single wake's live work. A suspended device can accrue hours in one wake.
-    const liveBudgetMs = MAX_TICKS_PER_WAKE * TICK_MS;
-    const scaledElapsed = elapsed * state.simSpeed;
-    const elapsedToSimulate = Math.min(scaledElapsed, liveBudgetMs);
-    const offlineMs = (scaledElapsed - elapsedToSimulate) / state.simSpeed;
+      ticks = Math.min(MAX_TICKS_PER_WAKE, Math.floor(accumulatorMs / TICK_MS));
+      accumulatorMs -= ticks * TICK_MS;
+      for (let i = 0; i < ticks; i++) stepSimulation(state, world);
+      // Keep time accounted for in the next wake. Checkpoints and actions must
+      // follow the pending ticks so their ordering and saved timestamp stay correct.
+      if (accumulatorMs >= TICK_MS) return;
 
-    accumulatorMs += elapsedToSimulate;
-    const ticks = Math.floor(accumulatorMs / TICK_MS);
-    accumulatorMs -= ticks * TICK_MS;
-    for (let i = 0; i < ticks; i++) stepSimulation(state, world);
+      if (pendingOfflineMs >= MIN_OFFLINE_MS) {
+        const previousFloor = state.floor;
+        report = computeOfflineProgress(state, pendingOfflineMs / 1000);
+        if (state.floor !== previousFloor) runtime.world = createSimWorld(state);
+        pendingOfflineMs = 0;
+      }
+    }
 
-    const previousFloor = state.floor;
-    const report = offlineMs >= MIN_OFFLINE_MS ? computeOfflineProgress(state, offlineMs / 1000) : null;
-    if (state.floor !== previousFloor) runtime.world = createSimWorld(state);
-    if (report) emit({ type: 'offline-progress', report });
-    return { rendered: ticks > 0, recovered: report !== null };
-  }
-
-  function pump() {
-    const { rendered, recovered } = advance();
-    if (rendered) publishRender();
-    if (recovered || lastWake - lastSave >= AUTOSAVE_MS) {
+    if (ticks > 0) publishRender();
+    if (report || elapsedSinceInit - lastSave >= AUTOSAVE_MS) {
       publishCheckpoint(true);
-    } else if (rendered && visible && lastWake - lastUiUpdate >= UI_UPDATE_MS) {
+    } else if (ticks > 0 && visible && elapsedSinceInit - lastUiUpdate >= UI_UPDATE_MS) {
       publishCheckpoint(false);
     }
+    if (report) emit({ type: 'offline-progress', report });
+    for (const command of queuedCommands.splice(0)) applyCommand(command);
   }
 
-  function receive(command: SimulationCommand) {
-    if (command.type === 'init') {
-      visible = command.visible;
-      lastWake = now();
-      accumulatorMs = 0;
-      const report = command.state.paused
-        ? null
-        : computeOfflineProgress(command.state, command.elapsedSeconds);
-      runtime = initRuntime(command.state);
-      publishRender();
-      publishCheckpoint(true);
-      if (report) emit({ type: 'offline-progress', report });
-      return;
-    }
-
+  function applyCommand(command: Exclude<SimulationCommand, { type: 'init' }>) {
     if (!runtime) return;
-    // Account for elapsed time at the old settings before applying any new menu input.
-    pump();
     switch (command.type) {
       case 'visibility':
         visible = command.visible;
@@ -184,9 +179,30 @@ export function createSimulationDriver(
           type: 'export-result',
           requestId: command.requestId,
           state: runtime.state,
-          savedAt: lastWake,
+          savedAt: lastWake.wallMs,
         });
         break;
+    }
+  }
+
+  function receive(command: SimulationCommand) {
+    if (command.type === 'init') {
+      visible = command.visible;
+      lastWake = now();
+      elapsedSinceInit = 0;
+      accumulatorMs = 0;
+      pendingOfflineMs = 0;
+      queuedCommands.length = 0;
+      const report = command.state.paused
+        ? null
+        : computeOfflineProgress(command.state, command.elapsedSeconds);
+      runtime = initRuntime(command.state);
+      publishRender();
+      publishCheckpoint(true);
+      if (report) emit({ type: 'offline-progress', report });
+    } else {
+      queuedCommands.push(command);
+      pump();
     }
   }
 
