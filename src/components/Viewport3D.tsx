@@ -1,10 +1,11 @@
-import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useLayoutEffect, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { HERO_CLASSES, RIFT_MODIFIERS } from '../engine/data';
+import { RIFT_MODIFIERS } from '../engine/data';
 import { getRenderAlpha, getRenderFrame, useGameStore } from '../store/gameStore';
 import { FloorModeControls } from './FloorModeControls';
-import { ColoredMeshBatch, trianglePositions } from './ColoredMeshBatch';
+import { CombatFeedback } from './CombatFeedback';
+import { HeroAccessories } from './HeroAccessories';
 import { DungeonEffects } from './DungeonEffects';
 import { useDungeonKit, type DungeonKit } from './dungeonKit';
 import { Leaf, Pause, Play, Shield, Skull, Sparkles } from 'lucide-react';
@@ -90,27 +91,10 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
   );
 }
 
-const shield = trianglePositions(new THREE.CylinderGeometry(0.35, 0.3, 0.12, 6)
-  .rotateX(Math.PI / 2).translate(-0.49, 0.65, 0.21));
-const shieldBoss = trianglePositions(new THREE.OctahedronGeometry(0.14).translate(-0.49, 0.65, 0.28));
-const blade = trianglePositions(new THREE.OctahedronGeometry(1).scale(0.14, 0.52, 0.07).translate(0, 0.49, 0));
-const guard = trianglePositions(new THREE.BoxGeometry(0.28, 0.06, 0.1).translate(0, 0.14, 0));
-const grip = trianglePositions(new THREE.CylinderGeometry(0.045, 0.048, 0.32, 6));
-const steel = new THREE.Color('#a9a7af');
-const darkSteel = new THREE.Color('#384a62');
-const identity = new THREE.Matrix4();
-
 function HeroMiniature({ nodes, materials }: DungeonKit) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
   const heroClass = useGameStore((s) => s.gameState.heroClass);
-  const clsDef = HERO_CLASSES[heroClass];
-  const gear = useMemo(() => new ColoredMeshBatch(shield.count + shieldBoss.count + blade.count
-    + guard.count + grip.count), []);
-  const weaponPivot = useMemo(() => new THREE.Object3D(), []);
-  const accent = useMemo(() => new THREE.Color(clsDef.accentHex), [clsDef.accentHex]);
-  useEffect(() => () => gear.dispose(), [gear]);
-
   useFrame(({ clock, camera }) => {
     const { world: { hero }, tick } = getRenderFrame();
     const alpha = getRenderAlpha();
@@ -131,32 +115,17 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
       bodyRef.current.scale.set(hit ? 1.18 : 1, hit ? 0.78 : 1, hit ? 1.18 : 1);
     }
 
-    const sinceAtk = tick - hero.lastAttackTick;
-    weaponPivot.position.set(0.44, 0.72, 0.18);
-    weaponPivot.rotation.x = sinceAtk >= 0 && sinceAtk < 4
-      ? -0.8 + Math.sin((sinceAtk + alpha) * Math.PI / 4) * 2.1
-      : THREE.MathUtils.lerp(weaponPivot.rotation.x, 0.25, 0.2);
-    weaponPivot.updateMatrix();
-    gear.append(shield, identity, darkSteel);
-    gear.append(shieldBoss, identity, accent);
-    gear.append(grip, weaponPivot.matrix, darkSteel);
-    gear.append(guard, weaponPivot.matrix, accent);
-    gear.append(blade, weaponPivot.matrix, steel);
-    gear.flush();
-
     // Smooth isometric camera follow.
     camera.position.x = THREE.MathUtils.lerp(camera.position.x, ix * 0.45 + 16, 0.07);
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, iz * 0.45 + 16, 0.07);
     camera.lookAt(ix * 0.45, 0, iz * 0.45);
-  });
+  }, -1);
 
   return (
     <group ref={rootRef}>
       <group ref={bodyRef} name="HeroAnimation">
         <mesh name="Hero_Base" geometry={nodes.Hero_Base.geometry} material={materials.Swatch_Palette} />
-        <mesh name="HeroEquipment" geometry={gear} frustumCulled={false}>
-          <meshBasicMaterial vertexColors />
-        </mesh>
+        <HeroAccessories key={heroClass} heroClass={heroClass} />
       </group>
     </group>
   );
@@ -232,6 +201,7 @@ function DungeonScene() {
 }
 
 export const Viewport3D: React.FC = () => {
+  const combatOverlay = useRef<HTMLCanvasElement>(null);
   const ecoMode = useGameStore((s) => s.gameState.ecoMode);
   const paused = useGameStore((s) => s.gameState.paused);
   const simSpeed = useGameStore((s) => s.gameState.simSpeed);
@@ -259,8 +229,14 @@ export const Viewport3D: React.FC = () => {
         <directionalLight position={[14, 24, 10]} intensity={1.55} color="#fff3dd" />
         <Suspense fallback={null}>
           <DungeonScene />
+          <CombatFeedback overlay={combatOverlay} ecoMode={ecoMode} />
         </Suspense>
       </Canvas>
+      <canvas
+        ref={combatOverlay}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+      />
 
       {/* Eco Mode Low-Power Overlay */}
       {ecoMode && (

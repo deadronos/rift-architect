@@ -84,6 +84,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
   return {
     toggleEcoMode: () => {
       simRuntime.state.ecoMode = !simRuntime.state.ecoMode;
+      simRuntime.world.damageNumbers.length = 0;
     },
 
     togglePaused: () => {

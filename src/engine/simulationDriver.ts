@@ -75,6 +75,7 @@ export function createSimulationDriver(
   let pendingOfflineMs = 0;
   let continuationScheduled = false;
   let appliedMutationId = 0;
+  let encounterRevision = 0;
   const queuedCommands: Exclude<SimulationCommand, { type: 'init' }>[] = [];
 
   function initRuntime(state: GameState) {
@@ -84,7 +85,7 @@ export function createSimulationDriver(
 
   function publishRender() {
     if (runtime && visible) {
-      emit({ type: 'render', frame: buildRenderFrame(runtime.state, runtime.world) });
+      emit({ type: 'render', frame: buildRenderFrame(runtime.state, runtime.world, encounterRevision) });
     }
   }
 
@@ -164,6 +165,7 @@ export function createSimulationDriver(
     if (!runtime) return;
     switch (command.type) {
       case 'visibility':
+        if (visible !== command.visible) runtime.world.damageNumbers.length = 0;
         visible = command.visible;
         if (visible) {
           publishRender();
@@ -174,11 +176,12 @@ export function createSimulationDriver(
         break;
       case 'action':
       case 'replace': {
-        const { world, state: { paused, simSpeed } } = runtime;
+        const { world, state: { paused, simSpeed, ecoMode } } = runtime;
         const result = applyMutation(command);
         const worldChanged = runtime.world !== world;
+        if (worldChanged) encounterRevision += 1;
         if (worldChanged || runtime.state.paused !== paused) accumulatorMs = 0;
-        if (worldChanged || runtime.state.paused !== paused || runtime.state.simSpeed !== simSpeed) {
+        if (worldChanged || runtime.state.paused !== paused || runtime.state.simSpeed !== simSpeed || runtime.state.ecoMode !== ecoMode) {
           publishRender();
         }
         publishCheckpoint(true);
