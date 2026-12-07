@@ -1,4 +1,5 @@
 import { unzlibSync, zlibSync } from 'fflate';
+import { UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
@@ -128,6 +129,7 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
 
   const collections = [
     state.inventory,
+    state.uniqueClaimOverflow,
     state.gambits,
     state.activeRiftMods,
     state.certifiedClears,
@@ -191,6 +193,11 @@ function hydrateSave(state: Partial<GameState>): GameState {
     }
     hydrated.clearedFloorRanges = inferLegacyClearedFloors(hydrated);
   }
+  hydrated.uniqueClaimOverflow = Array.isArray(state.uniqueClaimOverflow)
+    ? state.uniqueClaimOverflow
+        .filter((item) => item && typeof item === 'object' && item.rarity === 'unique')
+        .slice(0, UNIQUE_CLAIM_OVERFLOW_CAPACITY)
+    : [];
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
   return hydrated;

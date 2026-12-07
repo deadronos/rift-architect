@@ -296,6 +296,8 @@ export interface OfflineReport {
   riftShardsGained: number;
   itemsKept: number;
   itemsSalvaged: number;
+  uniquesQueued: number;
+  itemsLost: number;
 }
 
 export type FloorMode = 'push' | 'farm';
@@ -321,6 +323,7 @@ export interface GameState {
   paragonRanks: Record<ParagonNodeId, number>;
   equipment: Record<EquipmentSlot, Item | null>;
   inventory: Item[];
+  uniqueClaimOverflow: Item[];
   heirloomItem: Item | null;
   gambits: GambitSlot[];
   lootFilter: LootFilterConfig;
