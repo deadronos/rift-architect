@@ -45,3 +45,18 @@ In the table, live items are collected drops and offline items are filtered roll
 Across these checkpoints, one-hour offline XP was 16–22% of live in Push and 36–41% in Farm. Rift Shards were 8–13% in Push and 17–22% in Farm. At twelve hours these ranges fell to 5–7% and 11–13% for XP, and 2–4% and 5–7% for Rift Shards. Early Push fell from 70,946 to 2,217 Rift Shards for twelve hours, with three advances in both cases. Salvage represents actual sampled loot payouts, about 0.3–5.5% of the one-hour live sample here. Over a long return the roll caps hold item processing to the same size even as budgeted XP and Rift Shards continue to accrue.
 
 These comparisons reflect one seeded build and the recorded certificates at each checkpoint. Live farming continues to level the hero and build a streak, and certification records reflect the speed and rewards of the prior few floors, so the configured shares and the measured fractions can differ.
+
+## Combined Milestone 7 results
+
+The same harness on the combined offline, progression and modifier branches (`3d58ae1`) produced the following results. In each reward column the values are live Farm / offline Push / offline Farm. The last column pairs XP-equivalent clears and actual advances for offline Push and Farm.
+
+| Farm floor | Hours | XP | Rift Shards | Salvage Shards | Items | Push and Farm clears / advances |
+| ---: | ---: | --- | --- | --- | --- | --- |
+| 4 | 1 | 127783 / 16848 / 35284 | 5376 / 351 / 675 | 3312 / 32 / 56 | 3051 / 18 / 36 | 44 / 3 and 81.1 / 0 |
+| 4 | 12 | 1633290 / 63183 / 132315 | 68912 / 1319 / 2532 | 45336 / 32 / 56 | 40836 / 18 / 36 | 165 / 3 and 303.9 / 0 |
+| 16 | 1 | 442239 / 98254 / 139328 | 5941 / 801 / 1020 | 9632 / 42 / 98 | 4492 / 18 / 36 | 52.3 / 3 and 68 / 0 |
+| 16 | 12 | 5812574 / 368455 / 522481 | 78022 / 3007 / 3826 | 136969 / 42 / 98 | 60103 / 18 / 36 | 196.1 / 3 and 255.1 / 0 |
+| 29 | 1 | 1659796 / 281434 / 601878 | 5998 / 539 / 1019 | 13980 / 60 / 140 | 3894 / 18 / 36 | 27.2 / 3 and 51.9 / 0 |
+| 29 | 12 | 20125840 / 1055380 / 2257044 | 72783 / 2023 / 3824 | 170090 / 60 / 140 | 47007 / 18 / 36 | 102 / 3 and 194.5 / 0 |
+
+At one hour, Push paid 13–22% of live XP and 7–13% of live Rift Shards. Farm paid 28–36% of XP and 13–17% of Rift Shards. At twelve hours, Push paid 4–6% of XP and 2–4% of Rift Shards, while Farm paid 8–11% of XP and 4–5% of Rift Shards. The late live checkpoint cleared 1,761 floors in twelve hours compared with 666 under the prior rules, showing why the benchmark needs to be repeated when live combat changes.

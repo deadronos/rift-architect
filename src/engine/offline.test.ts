@@ -181,6 +181,23 @@ describe('certified offline progress', () => {
     expect(state.salvageShards - before).toBe(report.salvageShardsGained);
   });
 
+  it('does not apply active Rift magic find to offline loot rolls', () => {
+    const state = certifiedState([0, 0, 0]);
+    state.equipment.weapon = null;
+    state.equipment.chest = null;
+    state.activeRiftMods = ['armored_elites'];
+    const unmodified = structuredClone(state);
+    unmodified.activeRiftMods = [];
+
+    computeOfflineProgress(state, 3600, () => 0.45);
+    computeOfflineProgress(unmodified, 3600, () => 0.45);
+
+    expect(state.inventory.map((item) => item.rarity)).toEqual(
+      unmodified.inventory.map((item) => item.rarity),
+    );
+    expect(state.activeRiftMods).toEqual(['armored_elites']);
+  });
+
   it('uses the legacy drop estimate only for missing item counts and observes the time cap', () => {
     const state = certifiedState([0, 0, 0], 300);
     const missingCounts = state.certifiedClears.map((clear) => {

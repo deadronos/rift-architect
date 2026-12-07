@@ -108,8 +108,8 @@ export function computeOfflineProgress(
   state.riftShards += riftShardsGained;
 
   // Loot Filter payouts are the only source of offline Salvage Shards.
-  // Use the highest certified floor so offline advances cannot raise item quality.
-  const stats = computeHeroStats(state);
+  // Use the certified floor and persistent stats to roll without live encounter bonuses.
+  const { magicFind } = computeHeroStats({ ...state, activeRiftMods: [] });
   const itemRolls = Math.min(
     budget.maxItemRolls,
     Math.floor(avgItems * rewardClearBasis * budget.itemShare),
@@ -121,7 +121,7 @@ export function computeOfflineProgress(
   let salvageShardsGained = 0;
 
   for (let i = 0; i < itemRolls; i++) {
-    const item = generateItem(certifiedFloor, stats.magicFind, { rng });
+    const item = generateItem(certifiedFloor, magicFind, { rng });
     const res = processDroppedItem(state, item);
     salvageShardsGained += res.salvageGain;
     if (res.outcome === 'salvaged') {
