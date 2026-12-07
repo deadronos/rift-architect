@@ -63,6 +63,8 @@ function EquippedComparison({
 }) {
   const statKeys = new Set([...item.affixes, ...equipped.affixes].map(({ stat }) => stat));
   const equippedRarity = RARITY_META[equipped.rarity];
+  const selectedScore = computeItemScore(item, weights);
+  const equippedScore = computeItemScore(equipped, weights);
 
   return (
     <div className="space-y-2 border-t border-slate-700/80 pt-2">
@@ -87,7 +89,7 @@ function EquippedComparison({
         </thead>
         <tbody className="divide-y divide-slate-800">
           {Array.from(statKeys, (stat) => {
-            const { label, suffix } = STAT_META[stat];
+            const meta = Object.hasOwn(STAT_META, stat) ? STAT_META[stat] : undefined;
             const selectedValue = getItemStatValue(item, stat);
             const equippedValue = getItemStatValue(equipped, stat);
             const valueClass =
@@ -100,28 +102,28 @@ function EquippedComparison({
             return (
               <tr key={stat}>
                 <th scope="row" className="py-1 font-medium text-slate-300">
-                  {label}
+                  {meta?.label ?? String(stat)}
                 </th>
                 <td className={`py-1 pl-2 text-right font-semibold tabular-nums ${valueClass}`}>
                   {selectedValue}
-                  {suffix}
+                  {meta?.suffix}
                 </td>
                 <td className="py-1 pl-2 text-right tabular-nums text-slate-400">
                   {equippedValue}
-                  {suffix}
+                  {meta?.suffix}
                 </td>
               </tr>
             );
           })}
-          <tr className="text-slate-400">
-            <th scope="row" className="py-1 font-medium">
-              Loot filter score
-            </th>
-            <td className="py-1 pl-2 text-right tabular-nums">{computeItemScore(item, weights)}</td>
-            <td className="py-1 pl-2 text-right tabular-nums">
-              {computeItemScore(equipped, weights)}
-            </td>
-          </tr>
+          {Number.isFinite(selectedScore) && Number.isFinite(equippedScore) && (
+            <tr className="text-slate-400">
+              <th scope="row" className="py-1 font-medium">
+                Loot filter score
+              </th>
+              <td className="py-1 pl-2 text-right tabular-nums">{selectedScore}</td>
+              <td className="py-1 pl-2 text-right tabular-nums">{equippedScore}</td>
+            </tr>
+          )}
         </tbody>
       </table>
       {equipped.uniqueDescription && (
