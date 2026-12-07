@@ -33,5 +33,10 @@ const decoder = new DRACOLoader(manager).setWorkerLimit(2);
 const useLocalDraco = (loader: GLTFLoader) => loader.setDRACOLoader(decoder);
 
 export function useDungeonKit(): DungeonKit {
-  return useGLTF(`${import.meta.env.BASE_URL}models/dungeon_kit.glb`, false, false, useLocalDraco) as DungeonKit;
+  return useGLTF(
+    `${import.meta.env.BASE_URL}models/dungeon_kit.glb`,
+    false,
+    false,
+    useLocalDraco,
+  ) as DungeonKit;
 }

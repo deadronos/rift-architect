@@ -73,7 +73,10 @@ export const EQUIPMENT_SLOTS: { id: EquipmentSlot; label: string }[] = [
   { id: 'ring', label: 'Ring' },
 ];
 
-export const STAT_META: Record<StatKey, { label: string; short: string; suffix: string; isPercent?: boolean }> = {
+export const STAT_META: Record<
+  StatKey,
+  { label: string; short: string; suffix: string; isPercent?: boolean }
+> = {
   weaponDamage: { label: 'Weapon Damage', short: 'Dmg', suffix: '' },
   attackSpeed: { label: 'Attack Speed', short: 'ASpd', suffix: '%', isPercent: true },
   critChance: { label: 'Crit Chance', short: 'Crit%', suffix: '%', isPercent: true },
@@ -218,7 +221,11 @@ export interface GambitConditionDef {
 export const GAMBIT_CONDITIONS: Record<GambitConditionId, GambitConditionDef> = {
   hp_below_40: { id: 'hp_below_40', label: 'Hero HP < 40%', short: 'HP < 40%' },
   hp_below_65: { id: 'hp_below_65', label: 'Hero HP < 65%', short: 'HP < 65%' },
-  enemies_melee_3: { id: 'enemies_melee_3', label: '≥ 3 enemies in melee range', short: '≥ 3 Melee' },
+  enemies_melee_3: {
+    id: 'enemies_melee_3',
+    label: '≥ 3 enemies in melee range',
+    short: '≥ 3 Melee',
+  },
   enemies_melee_1: { id: 'enemies_melee_1', label: '≥ 1 enemy in melee range', short: '≥ 1 Melee' },
   boss_telegraph_or_ooc_2s: {
     id: 'boss_telegraph_or_ooc_2s',

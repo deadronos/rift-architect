@@ -1,15 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Cpu,
-  Crown,
-  Filter,
-  Flame,
-  Gem,
-  Hammer,
-  Save,
-  Shield,
-  Sparkles,
-} from 'lucide-react';
+import { Cpu, Crown, Filter, Flame, Gem, Hammer, Save, Shield, Sparkles } from 'lucide-react';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
 import { TelemetryAndLog } from './components/TelemetryAndLog';
 import { Viewport3D } from './components/Viewport3D';
@@ -132,7 +122,9 @@ export const App: React.FC = () => {
                       : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-amber-400' : 'text-slate-500'}`} />
+                  <Icon
+                    className={`w-3.5 h-3.5 ${isActive ? 'text-amber-400' : 'text-slate-500'}`}
+                  />
                   {tab.label}
                   {tab.id === 'gear' && gameState.inventory.length > 0 && (
                     <span className="ml-1 text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">

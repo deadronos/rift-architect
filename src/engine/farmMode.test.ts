@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { PRESTIGE_UNLOCK_FLOOR } from './data';
 import { exportSaveString, importSaveString } from './persistence';
 import { createPlayerActionHandler } from './playerActions';
-import { computeOfflineProgress, createInitialGameState, createSimWorld, stepSimulation } from './simulation';
+import {
+  computeOfflineProgress,
+  createInitialGameState,
+  createSimWorld,
+  stepSimulation,
+} from './simulation';
 import { createSimulationDriver, type SimulationEvent } from './simulationDriver';
 
 const rng = () => 0.5;
@@ -39,9 +44,17 @@ describe('rift floor modes', () => {
     runtime.world.hero.skillCooldowns.health_potion = 25;
     state.floorDeaths = 2;
     act(['setFloorMode', 'farm', 1]);
-    expect(state).toMatchObject({ floorMode: 'farm', floor: 1, maxFloorThisSeason: 3, floorDeaths: 2 });
+    expect(state).toMatchObject({
+      floorMode: 'farm',
+      floor: 1,
+      maxFloorThisSeason: 3,
+      floorDeaths: 2,
+    });
     expect(runtime.world.hero).toMatchObject({
-      hp: 5, barrier: 7, buffs: { hasteTicks: 3 }, skillCooldowns: { health_potion: 25 },
+      hp: 5,
+      barrier: 7,
+      buffs: { hasteTicks: 3 },
+      skillCooldowns: { health_potion: 25 },
     });
     act(['setFloorMode', 'farm', 2]);
     expect(runtime.world.floorData.floorNumber).toBe(2);
@@ -65,7 +78,10 @@ describe('rift floor modes', () => {
     expect(runtime.world.floorData.bossDefeated).toBe(false);
     expect(runtime.world.enemies.length).toBeGreaterThan(0);
     expect(importSaveString(exportSaveString(state))).toMatchObject({
-      floorMode: 'farm', floor: 1, streak: 40, activeRiftMods: ['dense_floors'],
+      floorMode: 'farm',
+      floor: 1,
+      streak: 40,
+      activeRiftMods: ['dense_floors'],
     });
     act(['setFloorMode', 'push']);
     expect(computeOfflineProgress(state, 60, rng)).toBeNull();
@@ -86,7 +102,12 @@ describe('rift floor modes', () => {
     const history = [...state.certifiedClears];
     const report = computeOfflineProgress(state, 60, rng);
     expect(report).toMatchObject({ floorsSimulated: 15, floorsAdvanced: 0, xpGained: 300 });
-    expect(state).toMatchObject({ floor: 3, maxFloorThisSeason: 4, streak: 20, certifiedClears: history });
+    expect(state).toMatchObject({
+      floor: 3,
+      maxFloorThisSeason: 4,
+      streak: 20,
+      certifiedClears: history,
+    });
   });
 
   it('retains the last three Push records through Farm clears and save reload', () => {
@@ -101,7 +122,9 @@ describe('rift floor modes', () => {
     act(['setFloorMode', 'push']);
     expect(runtime.state.certifiedClears).toHaveLength(6);
     expect(computeOfflineProgress(runtime.state, 60, rng)).toMatchObject({
-      floorsSimulated: 15, floorsAdvanced: 3, xpGained: 0,
+      floorsSimulated: 15,
+      floorsAdvanced: 3,
+      xpGained: 0,
     });
   });
 
@@ -128,7 +151,9 @@ describe('rift floor modes', () => {
     const driver = createSimulationDriver(
       (event) => events.push(structuredClone(event)),
       () => ({ wallMs: 1000, monotonicMs: 0 }),
-      () => { throw new Error('No replay continuation expected'); },
+      () => {
+        throw new Error('No replay continuation expected');
+      },
     );
     driver.receive({
       type: 'init',
@@ -138,7 +163,10 @@ describe('rift floor modes', () => {
       pendingMutations: [{ type: 'action', mutationId: 1, action: ['setFloorMode', 'farm', 1] }],
     });
     expect(events.at(-1)).toMatchObject({
-      type: 'checkpoint', appliedMutationId: 1, save: true, state: { floorMode: 'farm', floor: 1 },
+      type: 'checkpoint',
+      appliedMutationId: 1,
+      save: true,
+      state: { floorMode: 'farm', floor: 1 },
     });
 
     driver.receive({ type: 'action', mutationId: 2, action: ['setFloorMode', 'push'] });
@@ -146,7 +174,10 @@ describe('rift floor modes', () => {
     expect(events.at(-1)).toMatchObject({ type: 'checkpoint', hud: { floorNumber: 2 } });
     driver.receive({ type: 'action', mutationId: 1, action: ['setFloorMode', 'farm', 1] });
     expect(events.at(-1)).toMatchObject({
-      type: 'checkpoint', appliedMutationId: 2, save: true, state: { floorMode: 'push', floor: 2 },
+      type: 'checkpoint',
+      appliedMutationId: 2,
+      save: true,
+      state: { floorMode: 'push', floor: 2 },
     });
   });
 
@@ -158,8 +189,12 @@ describe('rift floor modes', () => {
     act(['performPrestige', state.heroClass]);
     act(['setFloorMode', 'farm', 1]);
     expect(state).toMatchObject({
-      season: 2, floorMode: 'push', floor: 1, maxFloorThisSeason: 1,
-      clearedFloorRanges: [], certifiedClears: [],
+      season: 2,
+      floorMode: 'push',
+      floor: 1,
+      maxFloorThisSeason: 1,
+      clearedFloorRanges: [],
+      certifiedClears: [],
     });
   });
 

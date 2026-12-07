@@ -29,7 +29,11 @@ export const GearTab: React.FC = () => {
   const craftUpgrade = useGameStore((s) => s.craftUpgrade);
   const lockHeirloom = useGameStore((s) => s.lockHeirloom);
 
-  const [selected, setSelected] = useState<{ itemId: string; isEquipped: boolean; slot?: EquipmentSlot } | null>(null);
+  const [selected, setSelected] = useState<{
+    itemId: string;
+    isEquipped: boolean;
+    slot?: EquipmentSlot;
+  } | null>(null);
   const [affixLock, setAffixLock] = useState<{
     itemId: string;
     stat: Affix['stat'];
@@ -58,9 +62,12 @@ export const GearTab: React.FC = () => {
   }
 
   const canReforge = selectedItem?.rarity === 'rare' || selectedItem?.rarity === 'epic';
-  const lockedAffix = canReforge && affixLock && selectedItem?.id === affixLock.itemId
-    ? selectedItem.affixes.find((affix) => affix.stat === affixLock.stat && affix.value === affixLock.value)
-    : undefined;
+  const lockedAffix =
+    canReforge && affixLock && selectedItem?.id === affixLock.itemId
+      ? selectedItem.affixes.find(
+          (affix) => affix.stat === affixLock.stat && affix.value === affixLock.value,
+        )
+      : undefined;
   const reforgeCost = lockedAffix ? CRAFTING_COSTS.reforgeWithLock : CRAFTING_COSTS.reforgeRare;
 
   const equippedComparison =
@@ -76,9 +83,7 @@ export const GearTab: React.FC = () => {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-amber-400" /> Equipped Gear
             </h3>
-            <span className="text-[11px] text-slate-400">
-              Click any item to inspect or craft
-            </span>
+            <span className="text-[11px] text-slate-400">Click any item to inspect or craft</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -105,9 +110,7 @@ export const GearTab: React.FC = () => {
                   <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400 mb-1">
                     <span>{label}</span>
                     {item && (
-                      <span className="font-mono text-slate-500">
-                        iLvl {item.itemLevel}
-                      </span>
+                      <span className="font-mono text-slate-500">iLvl {item.itemLevel}</span>
                     )}
                   </div>
                   {item && meta ? (
@@ -154,7 +157,8 @@ export const GearTab: React.FC = () => {
                             : 'text-slate-400'
                         }
                       >
-                        Req Lv {selectedItem.isHeirloom ? '1 (Heirloom)' : selectedItem.requiredLevel}
+                        Req Lv{' '}
+                        {selectedItem.isHeirloom ? '1 (Heirloom)' : selectedItem.requiredLevel}
                       </span>
                     </div>
                   </div>
@@ -210,7 +214,8 @@ export const GearTab: React.FC = () => {
                         }}
                         className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 hover:text-rose-300 border border-slate-700 text-slate-200 text-xs flex items-center gap-1 transition cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> Salvage (+{getSalvageValue(selectedItem)})
+                        <Trash2 className="w-3.5 h-3.5" /> Salvage (+{getSalvageValue(selectedItem)}
+                        )
                       </button>
                     </>
                   ) : (
@@ -246,19 +251,29 @@ export const GearTab: React.FC = () => {
                         <select
                           value={lockedAffix?.stat ?? ''}
                           onChange={(e) => {
-                            const affix = selectedItem.affixes.find(({ stat }) => stat === e.target.value);
-                            setAffixLock(affix ? { itemId: selectedItem.id, stat: affix.stat, value: affix.value } : null);
+                            const affix = selectedItem.affixes.find(
+                              ({ stat }) => stat === e.target.value,
+                            );
+                            setAffixLock(
+                              affix
+                                ? { itemId: selectedItem.id, stat: affix.stat, value: affix.value }
+                                : null,
+                            );
                           }}
                           className="max-w-48 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
                         >
                           <option value="">None</option>
                           {selectedItem.affixes.map((affix) => (
-                            <option key={affix.stat} value={affix.stat}>{affix.label}</option>
+                            <option key={affix.stat} value={affix.stat}>
+                              {affix.label}
+                            </option>
                           ))}
                         </select>
                       </label>
                       <button
-                        onClick={() => craftReforge(selectedItem.id, selectedIsEquipped, lockedAffix)}
+                        onClick={() =>
+                          craftReforge(selectedItem.id, selectedIsEquipped, lockedAffix)
+                        }
                         disabled={gameState.salvageShards < reforgeCost}
                         className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-[11px] text-amber-300 flex items-center gap-1 cursor-pointer"
                       >

@@ -8,13 +8,21 @@ test('ships seven single-primitive Draco meshes using one embedded 256 × 256 pa
   const jsonEnd = 20 + glb.readUInt32LE(12);
   const model = JSON.parse(glb.toString('utf8', 20, jsonEnd));
   expect(model.meshes.map((mesh: { name: string }) => mesh.name).sort()).toEqual([
-    'Floor_Tile', 'Hero_Base', 'Mob_Melee', 'Mob_Ranged_Boss', 'Pillar', 'Portal_Stairs', 'Wall_Segment',
+    'Floor_Tile',
+    'Hero_Base',
+    'Mob_Melee',
+    'Mob_Ranged_Boss',
+    'Pillar',
+    'Portal_Stairs',
+    'Wall_Segment',
   ]);
   expect(model.extensionsRequired).toContain('KHR_draco_mesh_compression');
   for (const mesh of model.meshes) {
     expect(mesh.primitives).toHaveLength(1);
     expect(mesh.primitives[0].material).toBe(0);
-    expect(mesh.primitives[0].extensions.KHR_draco_mesh_compression.attributes).toHaveProperty('TEXCOORD_0');
+    expect(mesh.primitives[0].extensions.KHR_draco_mesh_compression.attributes).toHaveProperty(
+      'TEXCOORD_0',
+    );
   }
   expect(model.materials).toHaveLength(1);
   expect(model.textures).toHaveLength(1);

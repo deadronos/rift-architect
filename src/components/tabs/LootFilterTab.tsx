@@ -1,6 +1,11 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Filter, Lock, Plus, ShieldAlert, Sliders, Trash2, Unlock } from 'lucide-react';
-import { EQUIPMENT_SLOTS, LOOT_FILTER_UNLOCK_COSTS, RARITY_META, STAT_META } from '../../engine/data';
+import {
+  EQUIPMENT_SLOTS,
+  LOOT_FILTER_UNLOCK_COSTS,
+  RARITY_META,
+  STAT_META,
+} from '../../engine/data';
 import { getMaxFilterRules } from '../../engine/stats';
 import { AutoEquipWeights, EquipmentSlot, StatKey } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
@@ -17,7 +22,15 @@ interface FilterNumberInputProps {
   step?: string;
 }
 
-function FilterNumberInput({ value, onValueChange, className, label, min, max, step }: FilterNumberInputProps) {
+function FilterNumberInput({
+  value,
+  onValueChange,
+  className,
+  label,
+  min,
+  max,
+  step,
+}: FilterNumberInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
@@ -37,7 +50,8 @@ function FilterNumberInput({ value, onValueChange, className, label, min, max, s
       step={step}
       className={className}
       onChange={({ currentTarget }) => {
-        if (Number.isFinite(currentTarget.valueAsNumber)) onValueChange(currentTarget.valueAsNumber);
+        if (Number.isFinite(currentTarget.valueAsNumber))
+          onValueChange(currentTarget.valueAsNumber);
       }}
       onBlur={({ currentTarget }) => {
         const draft = currentTarget.valueAsNumber;
@@ -81,16 +95,19 @@ export const LootFilterTab: React.FC = () => {
               disabled={gameState.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier1}
               className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" /> Unlock ({LOOT_FILTER_UNLOCK_COSTS.tier1} Salvage Shards)
+              <Lock className="w-3.5 h-3.5" /> Unlock ({LOOT_FILTER_UNLOCK_COSTS.tier1} Salvage
+              Shards)
             </button>
           )}
         </div>
         <p className="text-xs text-slate-400 mb-3">
-          Automatically salvage dropped gear of selected rarities into Salvage Shards before it clogs
-          your 30-slot inventory. Unique items are never auto-salvaged.
+          Automatically salvage dropped gear of selected rarities into Salvage Shards before it
+          clogs your 30-slot inventory. Unique items are never auto-salvaged.
         </p>
 
-        <div className={`grid grid-cols-2 sm:grid-cols-4 gap-2 ${!lf.tier1Unlocked ? 'opacity-40 pointer-events-none' : ''}`}>
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-4 gap-2 ${!lf.tier1Unlocked ? 'opacity-40 pointer-events-none' : ''}`}
+        >
           {(['common', 'magic', 'rare', 'epic'] as const).map((rarity) => {
             const active = lf.autoSalvageRarities[rarity];
             const meta = RARITY_META[rarity];
@@ -127,16 +144,22 @@ export const LootFilterTab: React.FC = () => {
           ) : (
             <button
               onClick={() => unlockFilterTier(2)}
-              disabled={!lf.tier1Unlocked || gameState.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier2}
+              disabled={
+                !lf.tier1Unlocked || gameState.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier2
+              }
               className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" /> Unlock ({LOOT_FILTER_UNLOCK_COSTS.tier2} Salvage Shards)
+              <Lock className="w-3.5 h-3.5" /> Unlock ({LOOT_FILTER_UNLOCK_COSTS.tier2} Salvage
+              Shards)
             </button>
           )}
         </div>
         <p className="text-xs text-slate-400 mb-3">
           Override Tier 1 auto-salvage when an item rolls desirable stats (e.g.,{' '}
-          <span className="text-slate-200">Keep Rare+ IF Attack Speed ≥ 12% AND Crit Chance ≥ 5%</span>).
+          <span className="text-slate-200">
+            Keep Rare+ IF Attack Speed ≥ 12% AND Crit Chance ≥ 5%
+          </span>
+          ).
         </p>
 
         <div className={`space-y-2.5 ${!lf.tier2Unlocked ? 'opacity-40 pointer-events-none' : ''}`}>
@@ -163,12 +186,18 @@ export const LootFilterTab: React.FC = () => {
               <select
                 aria-label={`Rule ${index + 1} equipment slot`}
                 value={rule.slot ?? ''}
-                onChange={(e) => updateTier2Rule(rule.id, { slot: (e.target.value || null) as EquipmentSlot | null })}
+                onChange={(e) =>
+                  updateTier2Rule(rule.id, {
+                    slot: (e.target.value || null) as EquipmentSlot | null,
+                  })
+                }
                 className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
               >
                 <option value="">Any Slot</option>
                 {EQUIPMENT_SLOTS.map(({ id, label }) => (
-                  <option key={id} value={id}>{label}</option>
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
                 ))}
               </select>
               <span className="text-amber-400 font-semibold">IF</span>
@@ -196,9 +225,7 @@ export const LootFilterTab: React.FC = () => {
                 <input
                   type="checkbox"
                   checked={rule.useSecondStat}
-                  onChange={(e) =>
-                    updateTier2Rule(rule.id, { useSecondStat: e.target.checked })
-                  }
+                  onChange={(e) => updateTier2Rule(rule.id, { useSecondStat: e.target.checked })}
                   className="accent-amber-400"
                 />
                 Second stat
@@ -209,7 +236,9 @@ export const LootFilterTab: React.FC = () => {
                   <select
                     aria-label={`Rule ${index + 1} stat operator`}
                     value={rule.operator ?? 'and'}
-                    onChange={(e) => updateTier2Rule(rule.id, { operator: e.target.value === 'or' ? 'or' : 'and' })}
+                    onChange={(e) =>
+                      updateTier2Rule(rule.id, { operator: e.target.value === 'or' ? 'or' : 'and' })
+                    }
                     className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
                   >
                     <option value="and">AND</option>
@@ -218,9 +247,7 @@ export const LootFilterTab: React.FC = () => {
                   <select
                     aria-label={`Rule ${index + 1} second stat`}
                     value={rule.stat2}
-                    onChange={(e) =>
-                      updateTier2Rule(rule.id, { stat2: e.target.value as StatKey })
-                    }
+                    onChange={(e) => updateTier2Rule(rule.id, { stat2: e.target.value as StatKey })}
                     className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
                   >
                     {STAT_KEYS.map((sk) => (
@@ -279,10 +306,13 @@ export const LootFilterTab: React.FC = () => {
           ) : (
             <button
               onClick={() => unlockFilterTier(3)}
-              disabled={!lf.tier2Unlocked || gameState.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier3}
+              disabled={
+                !lf.tier2Unlocked || gameState.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier3
+              }
               className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" /> Unlock ({LOOT_FILTER_UNLOCK_COSTS.tier3} Salvage Shards)
+              <Lock className="w-3.5 h-3.5" /> Unlock ({LOOT_FILTER_UNLOCK_COSTS.tier3} Salvage
+              Shards)
             </button>
           )}
         </div>
@@ -290,12 +320,14 @@ export const LootFilterTab: React.FC = () => {
         <div className="text-[11px] text-orange-300/90 bg-orange-950/30 border border-orange-500/30 rounded-lg px-3 py-2 mb-3 flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-orange-400 shrink-0" />
           <span>
-            Unique items and locked Heirlooms are <strong>never</strong> auto-equipped or auto-replaced,
-            preserving manual build-crafting decisions.
+            Unique items and locked Heirlooms are <strong>never</strong> auto-equipped or
+            auto-replaced, preserving manual build-crafting decisions.
           </span>
         </div>
 
-        <div className={`grid grid-cols-2 sm:grid-cols-5 gap-2.5 ${!lf.tier3Unlocked ? 'opacity-40 pointer-events-none' : ''}`}>
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-5 gap-2.5 ${!lf.tier3Unlocked ? 'opacity-40 pointer-events-none' : ''}`}
+        >
           {(Object.keys(lf.weights) as (keyof AutoEquipWeights)[]).map((stat) => (
             <div
               key={stat}

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateItem } from './loot';
-import { exportSaveString, importSaveString, loadFromLocalStorage, saveToLocalStorage } from './persistence';
+import {
+  exportSaveString,
+  importSaveString,
+  loadFromLocalStorage,
+  saveToLocalStorage,
+} from './persistence';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
 
@@ -9,7 +14,9 @@ const savedAt = 1_767_225_600_000;
 
 function legacySave(state: { lastSavedAt: number }): string {
   const json = JSON.stringify({ v: 1, savedAt: state.lastSavedAt, state });
-  return btoa(Array.from(new TextEncoder().encode(json), (byte) => String.fromCharCode(byte)).join(''));
+  return btoa(
+    Array.from(new TextEncoder().encode(json), (byte) => String.fromCharCode(byte)).join(''),
+  );
 }
 
 function createPopulatedSave() {
@@ -49,17 +56,20 @@ describe('Save persistence', () => {
   it.each([
     ['new game', createInitialGameState],
     ['full inventory', createPopulatedSave],
-  ])('exports a %s in less than half the previous size with full round-trip fidelity', (_name, createState) => {
-    vi.spyOn(Date, 'now').mockReturnValue(savedAt);
-    const state = createState();
-    expect(state.lastSavedAt).toBe(savedAt);
+  ])(
+    'exports a %s in less than half the previous size with full round-trip fidelity',
+    (_name, createState) => {
+      vi.spyOn(Date, 'now').mockReturnValue(savedAt);
+      const state = createState();
+      expect(state.lastSavedAt).toBe(savedAt);
 
-    const encoded = exportSaveString(state);
+      const encoded = exportSaveString(state);
 
-    expect(() => atob(encoded)).not.toThrow();
-    expect(encoded.length).toBeLessThan(legacySave(state).length / 2);
-    expect(importSaveString(encoded)).toEqual(state);
-  });
+      expect(() => atob(encoded)).not.toThrow();
+      expect(encoded.length).toBeLessThan(legacySave(state).length / 2);
+      expect(importSaveString(encoded)).toEqual(state);
+    },
+  );
 
   it('imports legacy base64 JSON from exports and the existing storage key', () => {
     const state = createPopulatedSave();
@@ -92,7 +102,9 @@ describe('Save persistence', () => {
       { ...state, inventory: null },
       { ...state, xpToNext: 0 },
     ]) {
-      expect(() => importSaveString(legacySave(invalidState))).toThrow('Invalid Rift Architect save string');
+      expect(() => importSaveString(legacySave(invalidState))).toThrow(
+        'Invalid Rift Architect save string',
+      );
     }
   });
 
@@ -113,14 +125,19 @@ describe('Save persistence', () => {
     expect(importSaveString(entries.get(STORAGE_KEY)!)).toEqual(state);
 
     saveToLocalStorage({ ...state, paused: true }, savedAt);
-    expect(loadFromLocalStorage()).toEqual({ state: { ...state, paused: true }, elapsedSeconds: 0 });
+    expect(loadFromLocalStorage()).toEqual({
+      state: { ...state, paused: true },
+      elapsedSeconds: 0,
+    });
   });
 
   it('rejects malformed, truncated and checksum-damaged saves', () => {
     const entries = installStorage();
     const valid = exportSaveString(createInitialGameState());
     const binary = atob(valid);
-    const damaged = btoa(binary.slice(0, -1) + String.fromCharCode(binary.charCodeAt(binary.length - 1) ^ 1));
+    const damaged = btoa(
+      binary.slice(0, -1) + String.fromCharCode(binary.charCodeAt(binary.length - 1) ^ 1),
+    );
 
     for (const invalid of ['***', btoa('not JSON'), btoa(binary.slice(0, -8)), damaged]) {
       expect(() => importSaveString(invalid)).toThrow('Invalid Rift Architect save string');

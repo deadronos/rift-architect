@@ -135,7 +135,7 @@ export function computeHeroStats(
     GameState,
     'heroClass' | 'level' | 'floor' | 'equipment' | 'paragonRanks' | 'activeRiftMods'
   >,
-  heroBuffs?: HeroEntity['buffs']
+  heroBuffs?: HeroEntity['buffs'],
 ): HeroDerivedStats {
   const cls = HERO_CLASSES[state.heroClass];
   const lvl = Math.max(1, state.level);

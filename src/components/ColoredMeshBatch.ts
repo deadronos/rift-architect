@@ -16,7 +16,9 @@ export class ColoredMeshBatch extends BufferGeometry {
 
   constructor(capacity: number) {
     super();
-    this.positions = new BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
+    this.positions = new BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+      DynamicDrawUsage,
+    );
     this.colors = new BufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
     this.setAttribute('position', this.positions);
     this.setAttribute('color', this.colors);

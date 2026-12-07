@@ -44,7 +44,7 @@ function adler32(bytes: Uint8Array): number {
     low = (low + byte) % 65521;
     high = (high + low) % 65521;
   }
-  return (high << 16 | low) >>> 0;
+  return ((high << 16) | low) >>> 0;
 }
 
 function readSaveJson(bytes: Uint8Array): string {
@@ -52,7 +52,8 @@ function readSaveJson(bytes: Uint8Array): string {
     return decoder.decode(bytes);
   }
   // A zlib stream includes a two-byte header and a four-byte checksum.
-  if (bytes.length <= HEADER_BYTES + 6 || bytes[2] !== SAVE_FORMAT[2]) throw new Error(INVALID_SAVE);
+  if (bytes.length <= HEADER_BYTES + 6 || bytes[2] !== SAVE_FORMAT[2])
+    throw new Error(INVALID_SAVE);
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const jsonLength = view.getUint32(SAVE_FORMAT.length);
@@ -111,8 +112,14 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     for (const range of state.clearedFloorRanges) {
       if (!Array.isArray(range) || range.length !== 2) return false;
       const [first, last] = range;
-      if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
-          first < 1 || first <= previousEnd || last < first || last > (state.maxFloorThisSeason ?? state.floor)) {
+      if (
+        !Number.isSafeInteger(first) ||
+        !Number.isSafeInteger(last) ||
+        first < 1 ||
+        first <= previousEnd ||
+        last < first ||
+        last > (state.maxFloorThisSeason ?? state.floor)
+      ) {
         return false;
       }
       previousEnd = last;
@@ -128,9 +135,12 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     state.lootFilter?.tier2Rules,
   ];
   if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
-  return state.lootFilter?.tier2Rules?.every((rule) =>
-    rule && typeof rule === 'object' && !Array.isArray(rule) && hasValidTier2RuleOptions(rule)
-  ) ?? true;
+  return (
+    state.lootFilter?.tier2Rules?.every(
+      (rule) =>
+        rule && typeof rule === 'object' && !Array.isArray(rule) && hasValidTier2RuleOptions(rule),
+    ) ?? true
+  );
 }
 
 function decodeSave(encoded: string): { state: Partial<GameState>; pendingMutations?: unknown } {
@@ -173,12 +183,16 @@ function hydrateSave(state: Partial<GameState>): GameState {
     },
   };
   if (state.clearedFloorRanges === undefined) {
-    if (!Number.isSafeInteger(hydrated.maxFloorThisSeason) || hydrated.maxFloorThisSeason < hydrated.floor) {
+    if (
+      !Number.isSafeInteger(hydrated.maxFloorThisSeason) ||
+      hydrated.maxFloorThisSeason < hydrated.floor
+    ) {
       hydrated.maxFloorThisSeason = hydrated.floor;
     }
     hydrated.clearedFloorRanges = inferLegacyClearedFloors(hydrated);
   }
-  hydrated.floorMode = state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
+  hydrated.floorMode =
+    state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
   return hydrated;
 }
 
@@ -187,7 +201,9 @@ function inferLegacyClearedFloors(state: GameState): ClearedFloorRange[] {
   // floor, or through the floor before the seasonal high when no certification survives.
   const highestCertified = state.certifiedClears.reduce((highest, record) => {
     const floor = record?.floor;
-    return Number.isSafeInteger(floor) && floor <= state.maxFloorThisSeason ? Math.max(highest, floor) : highest;
+    return Number.isSafeInteger(floor) && floor <= state.maxFloorThisSeason
+      ? Math.max(highest, floor)
+      : highest;
   }, 0);
   const last = highestCertified || state.maxFloorThisSeason - 1;
   return last >= 1 ? [[1, last]] : [];
@@ -213,13 +229,23 @@ export function saveToLocalStorage(
 
 function isSavedMutation(value: unknown): value is SavedMutation {
   if (!value || typeof value !== 'object') return false;
-  const entry = value as { mutationId?: unknown; type?: unknown; action?: unknown; encoded?: unknown };
-  if (typeof entry.mutationId !== 'number' || !Number.isSafeInteger(entry.mutationId) || entry.mutationId < 1) {
+  const entry = value as {
+    mutationId?: unknown;
+    type?: unknown;
+    action?: unknown;
+    encoded?: unknown;
+  };
+  if (
+    typeof entry.mutationId !== 'number' ||
+    !Number.isSafeInteger(entry.mutationId) ||
+    entry.mutationId < 1
+  ) {
     return false;
   }
   return entry.type === 'action'
     ? Array.isArray(entry.action) && typeof entry.action[0] === 'string'
-    : entry.type === 'replace' && (entry.encoded === undefined || typeof entry.encoded === 'string');
+    : entry.type === 'replace' &&
+        (entry.encoded === undefined || typeof entry.encoded === 'string');
 }
 
 export function loadFromLocalStorage(): {
@@ -236,7 +262,9 @@ export function loadFromLocalStorage(): {
     const pendingMutations = Array.isArray(decoded.pendingMutations)
       ? decoded.pendingMutations.filter(isSavedMutation)
       : [];
-    return pendingMutations.length ? { state, elapsedSeconds, pendingMutations } : { state, elapsedSeconds };
+    return pendingMutations.length
+      ? { state, elapsedSeconds, pendingMutations }
+      : { state, elapsedSeconds };
   } catch {
     return null;
   }

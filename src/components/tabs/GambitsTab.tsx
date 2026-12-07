@@ -26,8 +26,9 @@ export const GambitsTab: React.FC = () => {
           </span>
         </div>
         <p className="text-xs text-slate-400 mb-4">
-          Evaluated top-to-bottom on every 10 Hz tick. The first enabled skill whose condition is met
-          and cooldown is ready executes automatically. Unlock up to 6 slots via the Paragon Tree.
+          Evaluated top-to-bottom on every 10 Hz tick. The first enabled skill whose condition is
+          met and cooldown is ready executes automatically. Unlock up to 6 slots via the Paragon
+          Tree.
         </p>
 
         <div className="space-y-2.5">
@@ -141,9 +142,7 @@ export const GambitsTab: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="mt-2 pl-9 text-[11px] text-slate-400">
-                  {skill.description}
-                </div>
+                <div className="mt-2 pl-9 text-[11px] text-slate-400">{skill.description}</div>
               </div>
             );
           })}

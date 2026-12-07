@@ -85,7 +85,10 @@ export function createSimulationDriver(
 
   function publishRender() {
     if (runtime && visible) {
-      emit({ type: 'render', frame: buildRenderFrame(runtime.state, runtime.world, encounterRevision) });
+      emit({
+        type: 'render',
+        frame: buildRenderFrame(runtime.state, runtime.world, encounterRevision),
+      });
     }
   }
 
@@ -176,12 +179,20 @@ export function createSimulationDriver(
         break;
       case 'action':
       case 'replace': {
-        const { world, state: { paused, simSpeed, ecoMode } } = runtime;
+        const {
+          world,
+          state: { paused, simSpeed, ecoMode },
+        } = runtime;
         const result = applyMutation(command);
         const worldChanged = runtime.world !== world;
         if (worldChanged) encounterRevision += 1;
         if (worldChanged || runtime.state.paused !== paused) accumulatorMs = 0;
-        if (worldChanged || runtime.state.paused !== paused || runtime.state.simSpeed !== simSpeed || runtime.state.ecoMode !== ecoMode) {
+        if (
+          worldChanged ||
+          runtime.state.paused !== paused ||
+          runtime.state.simSpeed !== simSpeed ||
+          runtime.state.ecoMode !== ecoMode
+        ) {
           publishRender();
         }
         publishCheckpoint(true);
@@ -208,9 +219,10 @@ export function createSimulationDriver(
     }
 
     try {
-      const state = mutation.encoded === undefined
-        ? createInitialGameState()
-        : importSaveString(mutation.encoded);
+      const state =
+        mutation.encoded === undefined
+          ? createInitialGameState()
+          : importSaveString(mutation.encoded);
       runtime = initRuntime(state);
       return { type: 'import-result', requestId: mutation.mutationId, ok: true };
     } catch (error) {
@@ -239,9 +251,10 @@ export function createSimulationDriver(
         if (result) importResults.push(result);
       }
       const replaced = importResults.some((result) => result.ok);
-      const report = replaced || runtime.state.paused
-        ? null
-        : computeOfflineProgress(runtime.state, command.elapsedSeconds);
+      const report =
+        replaced || runtime.state.paused
+          ? null
+          : computeOfflineProgress(runtime.state, command.elapsedSeconds);
       if (report) runtime = initRuntime(runtime.state);
       publishRender();
       publishCheckpoint(true);

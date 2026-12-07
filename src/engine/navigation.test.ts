@@ -19,16 +19,27 @@ function pathClearance(start: Vec2, end: Vec2) {
   const dx = end.x - start.x;
   const dz = end.z - start.z;
   const lengthSquared = dx * dx + dz * dz;
-  const t = lengthSquared === 0
-    ? 0
-    : Math.max(0, Math.min(1, -(start.x * dx + start.z * dz) / lengthSquared));
+  const t =
+    lengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, -(start.x * dx + start.z * dz) / lengthSquared));
   return Math.hypot(start.x + dx * t, start.z + dz * t);
 }
 
 function projectile(x: number, vx: number): ProjectileEntity {
   return {
-    id: 'test-projectile', fromHero: false, x, z: 0, prevX: x, prevZ: 0,
-    vx, vz: 0, damage: 5, radius: 0.35, ttlTicks: 10, color: '#ffffff',
+    id: 'test-projectile',
+    fromHero: false,
+    x,
+    z: 0,
+    prevX: x,
+    prevZ: 0,
+    vx,
+    vz: 0,
+    damage: 5,
+    radius: 0.35,
+    ttlTicks: 10,
+    color: '#ffffff',
   };
 }
 
@@ -36,7 +47,13 @@ describe('dungeon obstacle navigation', () => {
   it('routes the hero around a pillar to attack a stationary target', () => {
     const { state, world } = isolatedFloor();
     const [target] = world.enemies;
-    Object.assign(target, { x: 0, z: -3, moveSpeed: 0, attackCooldown: 999, telegraphCooldown: 999 });
+    Object.assign(target, {
+      x: 0,
+      z: -3,
+      moveSpeed: 0,
+      attackCooldown: 999,
+      telegraphCooldown: 999,
+    });
     world.enemies = [target];
     Object.assign(world.hero, { x: 0, z: 3 });
 
@@ -44,7 +61,9 @@ describe('dungeon obstacle navigation', () => {
     for (let tick = 0; tick < 60 && target.hp === startingHp; tick++) {
       const start = { x: world.hero.x, z: world.hero.z };
       stepSimulation(state, world, rng);
-      expect(pathClearance(start, world.hero)).toBeGreaterThanOrEqual(pillarRadius + heroRadius - 1e-8);
+      expect(pathClearance(start, world.hero)).toBeGreaterThanOrEqual(
+        pillarRadius + heroRadius - 1e-8,
+      );
     }
     expect(target.hp).toBeLessThan(startingHp);
   });
@@ -60,11 +79,12 @@ describe('dungeon obstacle navigation', () => {
       const start = { x: world.hero.x, z: world.hero.z };
       stepSimulation(state, world, rng);
       if (state.floor !== 1) break;
-      expect(pathClearance(start, world.hero)).toBeGreaterThanOrEqual(pillarRadius + heroRadius - 1e-8);
-      expect(pathClearance(
-        { x: start.x, z: start.z + 3 },
-        { x: world.hero.x, z: world.hero.z + 3 }
-      )).toBeGreaterThanOrEqual(pillarRadius + heroRadius - 1e-8);
+      expect(pathClearance(start, world.hero)).toBeGreaterThanOrEqual(
+        pillarRadius + heroRadius - 1e-8,
+      );
+      expect(
+        pathClearance({ x: start.x, z: start.z + 3 }, { x: world.hero.x, z: world.hero.z + 3 }),
+      ).toBeGreaterThanOrEqual(pillarRadius + heroRadius - 1e-8);
     }
     expect(state.floor).toBe(2);
   });
@@ -73,7 +93,13 @@ describe('dungeon obstacle navigation', () => {
     const { state, world } = isolatedFloor();
     const [enemy, decoy] = world.enemies;
     Object.assign(enemy, { kind: 'melee', x: 0, z: -3, attackRange: 1.45 });
-    Object.assign(decoy, { x: 0, z: 4.5, moveSpeed: 0, attackCooldown: 999, telegraphCooldown: 999 });
+    Object.assign(decoy, {
+      x: 0,
+      z: 4.5,
+      moveSpeed: 0,
+      attackCooldown: 999,
+      telegraphCooldown: 999,
+    });
     world.enemies = [enemy, decoy];
     Object.assign(world.hero, { x: 0, z: 3 });
     world.hero.attackCooldown = 999;
@@ -81,7 +107,9 @@ describe('dungeon obstacle navigation', () => {
     for (let tick = 0; tick < 60 && world.hero.hp === startingHp; tick++) {
       const start = { x: enemy.x, z: enemy.z };
       stepSimulation(state, world, rng);
-      expect(pathClearance(start, enemy)).toBeGreaterThanOrEqual(pillarRadius + enemy.radius - 1e-8);
+      expect(pathClearance(start, enemy)).toBeGreaterThanOrEqual(
+        pillarRadius + enemy.radius - 1e-8,
+      );
     }
     expect(world.hero.hp).toBeLessThan(startingHp);
   });
@@ -91,21 +119,29 @@ describe('dungeon obstacle navigation', () => {
     const world = createSimWorld(state, () => 0);
     for (const [index, enemy] of world.enemies.entries()) {
       for (const pillar of world.floorData.props) {
-        expect(Math.hypot(enemy.x - pillar.x, enemy.z - pillar.z))
-          .toBeGreaterThanOrEqual(enemy.radius + pillarRadius - 1e-8);
+        expect(Math.hypot(enemy.x - pillar.x, enemy.z - pillar.z)).toBeGreaterThanOrEqual(
+          enemy.radius + pillarRadius - 1e-8,
+        );
       }
       for (const other of world.enemies.slice(0, index)) {
-        expect(Math.hypot(enemy.x - other.x, enemy.z - other.z))
-          .toBeGreaterThanOrEqual(enemy.radius + other.radius - 1e-8);
+        expect(Math.hypot(enemy.x - other.x, enemy.z - other.z)).toBeGreaterThanOrEqual(
+          enemy.radius + other.radius - 1e-8,
+        );
       }
     }
   });
 
   it('stops a dash before a pillar or the floor boundary', () => {
     const { state, world } = isolatedFloor();
-    state.gambits = [{
-      id: 'dash', enabled: true, skillId: 'dash', conditionId: 'always', lastTriggeredTick: -999,
-    }];
+    state.gambits = [
+      {
+        id: 'dash',
+        enabled: true,
+        skillId: 'dash',
+        conditionId: 'always',
+        lastTriggeredTick: -999,
+      },
+    ];
     world.enemies = [];
     Object.assign(world.hero, { x: 0, z: 3 });
 
@@ -122,12 +158,24 @@ describe('dungeon obstacle navigation', () => {
 
   it('stops a dash before the target body even on an unobstructed floor', () => {
     const { state, world } = isolatedFloor();
-    state.gambits = [{
-      id: 'dash', enabled: true, skillId: 'dash', conditionId: 'always', lastTriggeredTick: -999,
-    }];
+    state.gambits = [
+      {
+        id: 'dash',
+        enabled: true,
+        skillId: 'dash',
+        conditionId: 'always',
+        lastTriggeredTick: -999,
+      },
+    ];
     world.floorData.props = [];
     const [target] = world.enemies;
-    Object.assign(target, { x: 0, z: 0, moveSpeed: 0, attackCooldown: 999, telegraphCooldown: 999 });
+    Object.assign(target, {
+      x: 0,
+      z: 0,
+      moveSpeed: 0,
+      attackCooldown: 999,
+      telegraphCooldown: 999,
+    });
     world.enemies = [target];
     Object.assign(world.hero, { x: 0, z: 3 });
 

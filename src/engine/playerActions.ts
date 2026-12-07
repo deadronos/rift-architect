@@ -8,7 +8,13 @@ import {
   STAT_META,
 } from './data';
 import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
-import { changeFloorMode, createSimWorld, pushLog, type SimWorld, triggerPrestige } from './simulation';
+import {
+  changeFloorMode,
+  createSimWorld,
+  pushLog,
+  type SimWorld,
+  triggerPrestige,
+} from './simulation';
 import {
   computeHeroStats,
   getMaxFilterRules,
@@ -50,7 +56,7 @@ export interface PlayerActions {
   addGambitSlot: () => void;
   updateGambit: (
     id: string,
-    patch: Partial<{ enabled: boolean; skillId: SkillId; conditionId: GambitConditionId }>
+    patch: Partial<{ enabled: boolean; skillId: SkillId; conditionId: GambitConditionId }>,
   ) => void;
   moveGambit: (id: string, direction: -1 | 1) => void;
   removeGambit: (id: string) => void;
@@ -164,8 +170,16 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
       let lockedAffix: Affix | undefined;
       if (lock !== undefined) {
-        if (!lock || typeof lock !== 'object' || Array.isArray(lock) || !Number.isFinite(lock.value)) return;
-        lockedAffix = item.affixes.find((affix) => affix.stat === lock.stat && affix.value === lock.value);
+        if (
+          !lock ||
+          typeof lock !== 'object' ||
+          Array.isArray(lock) ||
+          !Number.isFinite(lock.value)
+        )
+          return;
+        lockedAffix = item.affixes.find(
+          (affix) => affix.stat === lock.stat && affix.value === lock.value,
+        );
         if (!lockedAffix) return;
       }
 
@@ -257,7 +271,11 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     unlockFilterTier: (tier) => {
       const s = simRuntime.state;
-      if (tier === 1 && !s.lootFilter.tier1Unlocked && s.salvageShards >= LOOT_FILTER_UNLOCK_COSTS.tier1) {
+      if (
+        tier === 1 &&
+        !s.lootFilter.tier1Unlocked &&
+        s.salvageShards >= LOOT_FILTER_UNLOCK_COSTS.tier1
+      ) {
         s.salvageShards -= LOOT_FILTER_UNLOCK_COSTS.tier1;
         s.lootFilter.tier1Unlocked = true;
         pushLog(s, 'system', 'Unlocked Loot Filter Tier 1: Auto-Salvage by Rarity!');
@@ -317,13 +335,17 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const { slot, operator, minRarity, stat1, stat2, minVal1, minVal2, useSecondStat } = patch;
       if (
         !hasValidTier2RuleOptions(patch) ||
-        (minRarity !== undefined && minRarity !== 'magic' && minRarity !== 'rare' && minRarity !== 'epic') ||
+        (minRarity !== undefined &&
+          minRarity !== 'magic' &&
+          minRarity !== 'rare' &&
+          minRarity !== 'epic') ||
         (stat1 !== undefined && !Object.hasOwn(STAT_META, stat1)) ||
         (stat2 !== undefined && !Object.hasOwn(STAT_META, stat2)) ||
         (minVal1 !== undefined && !Number.isFinite(minVal1)) ||
         (minVal2 !== undefined && !Number.isFinite(minVal2)) ||
         (useSecondStat !== undefined && typeof useSecondStat !== 'boolean')
-      ) return;
+      )
+        return;
 
       Object.assign(rule, {
         minRarity: minRarity ?? rule.minRarity,
@@ -339,7 +361,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     removeTier2Rule: (id) => {
       simRuntime.state.lootFilter.tier2Rules = simRuntime.state.lootFilter.tier2Rules.filter(
-        (r) => r.id !== id
+        (r) => r.id !== id,
       );
     },
 
@@ -366,7 +388,11 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const stats = computeHeroStats(s, simRuntime.world.hero.buffs);
       simRuntime.world.hero.maxHp = stats.maxHp;
       simRuntime.world.hero.hp = Math.min(simRuntime.world.hero.hp, stats.maxHp);
-      pushLog(s, 'system', `Attached Rift Modifier: ${def.name} (${def.riskText} / ${def.rewardText}).`);
+      pushLog(
+        s,
+        'system',
+        `Attached Rift Modifier: ${def.name} (${def.riskText} / ${def.rewardText}).`,
+      );
     },
 
     buyParagonNode: (nodeId) => {
@@ -376,7 +402,11 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const curRank = s.paragonRanks[nodeId] ?? 0;
       s.paragonPoints -= getParagonNodeCost(nodeId, curRank);
       s.paragonRanks[nodeId] = curRank + 1;
-      pushLog(s, 'system', `Upgraded Paragon Node: ${def.name} (Rank ${curRank + 1}/${def.maxRank}).`);
+      pushLog(
+        s,
+        'system',
+        `Upgraded Paragon Node: ${def.name} (Rank ${curRank + 1}/${def.maxRank}).`,
+      );
     },
 
     performPrestige: (nextClass) => {
