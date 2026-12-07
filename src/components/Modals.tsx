@@ -139,14 +139,15 @@ export const OfflineProgressModal: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-slate-100">Welcome Back, Architect</h2>
             <p className="text-xs text-slate-400">
-              Away for {mins} min · Certified rate: {report.certifiedFloorsPerMin} floors/min
+              Away for {mins} min · {report.certifiedFloorsPerMin.toFixed(1)} certified floors/min
+              {' · '}{Math.round(report.certifiedSurvivalRate * 100)}% survival
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 font-mono text-xs">
           <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div className="text-slate-400 text-[10px]">FLOORS SIMULATED</div>
+            <div className="text-slate-400 text-[10px]">FARMING CLEARS</div>
             <div className="text-amber-300 text-sm font-bold">{report.floorsSimulated}</div>
           </div>
           <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
@@ -167,6 +168,9 @@ export const OfflineProgressModal: React.FC = () => {
           </div>
         </div>
 
+        <div className="text-xs text-slate-400">
+          Floors advanced: <strong className="text-slate-200">{report.floorsAdvanced}</strong>
+        </div>
         <div className="text-xs text-slate-400">
           Loot Filter processed drops: <strong className="text-slate-200">{report.itemsKept} kept</strong>,{' '}
           <strong className="text-slate-200">{report.itemsSalvaged} auto-salvaged</strong>.

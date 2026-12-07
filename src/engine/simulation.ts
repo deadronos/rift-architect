@@ -31,6 +31,7 @@ import {
   DungeonProp,
   EnemyEntity,
   EnemyKind,
+  FloorClearRecord,
   GameState,
   GroundLoot,
   HeroClassId,
@@ -166,6 +167,8 @@ export function createInitialGameState(): GameState {
     },
     activeRiftMods: [],
     certifiedClears: [],
+    floorStartedAtTick: null,
+    floorDeaths: 0,
     log: [
       {
         id: 'log_init',
@@ -252,8 +255,6 @@ function generateFloorLayout(floorNumber: number, packSizeMult: number): Dungeon
     kills: 0,
     bossSpawned: false,
     bossDefeated: false,
-    startTick: 0,
-    deathsOnFloor: 0,
   };
 }
 
@@ -367,7 +368,6 @@ export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
   const stats = computeHeroStats(state);
   const mods = getRiftModMultipliers(state.activeRiftMods);
   const floorData = generateFloorLayout(state.floor, mods.packSizeMult);
-  floorData.startTick = state.tick;
 
   const hero: HeroEntity = {
     x: 0,
@@ -425,9 +425,7 @@ export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
 }
 
 function resetFloorOnRespawn(state: GameState, world: SimWorld, rng: () => number) {
-  const fresh = createSimWorld(state, rng);
-  fresh.floorData.deathsOnFloor = world.floorData.deathsOnFloor + 1;
-  Object.assign(world, fresh);
+  Object.assign(world, createSimWorld(state, rng));
 }
 
 function addXp(state: GameState, world: SimWorld, amount: number) {
@@ -484,11 +482,11 @@ function applyDamageToHero(
 
   if (hero.hp <= 0) {
     state.totalDeaths += 1;
+    state.floorDeaths += 1;
     const lostStreak = state.streak;
     const lostMods = state.activeRiftMods.length;
     state.streak = 0;
     state.activeRiftMods = [];
-    state.certifiedClears = []; // Death invalidates certified deathless rate
     pushLog(
       state,
       'death',
@@ -874,7 +872,7 @@ function executeSkill(
 }
 
 function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
-  const durationTicks = Math.max(10, state.tick - world.floorData.startTick);
+  const durationTicks = Math.max(10, state.tick - (state.floorStartedAtTick ?? state.tick));
   const durationSeconds = durationTicks * TICK_SECONDS;
 
   // Collect any uncollected ground loot before leaving floor
@@ -887,24 +885,22 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
     }
   }
 
-  // Record certified clear if deathless on this floor
-  if (world.floorData.deathsOnFloor === 0) {
-    state.certifiedClears.push({
-      floor: state.floor,
-      durationSeconds,
-      xpGained: world.floorXpAcc,
-      salvageGained: world.floorSalvageAcc,
-      riftShardsGained: world.floorRiftShardsAcc,
-      itemsDropped: world.floorItemsAcc,
-    });
-    if (state.certifiedClears.length > 3) {
-      state.certifiedClears.shift();
-    }
-  }
+  state.certifiedClears.push({
+    floor: state.floor,
+    durationSeconds,
+    deaths: state.floorDeaths,
+    xpGained: world.floorXpAcc,
+    salvageGained: world.floorSalvageAcc,
+    riftShardsGained: world.floorRiftShardsAcc,
+    itemsDropped: world.floorItemsAcc,
+  });
+  if (state.certifiedClears.length > 3) state.certifiedClears.shift();
 
   state.streak = Math.min(MAX_STREAK_STACKS, state.streak + 1);
   const clearedFloor = state.floor;
   state.floor += 1;
+  state.floorStartedAtTick = state.tick;
+  state.floorDeaths = 0;
   state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
   state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
 
@@ -926,6 +922,7 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
 export function stepSimulation(state: GameState, world: SimWorld, rng = Math.random): void {
   if (state.paused) return;
 
+  state.floorStartedAtTick ??= state.tick;
   state.tick += 1;
   const hero = world.hero;
   const stats = computeHeroStats(state, hero.buffs);
@@ -1181,30 +1178,38 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
   }
 }
 
+export function getCertifiedClearRate(history: readonly FloorClearRecord[]) {
+  if (history.length < 3) return null;
+  const clears = history.slice(-3);
+  const durationSeconds = clears.reduce((sum, clear) => sum + clear.durationSeconds, 0);
+  // Each record represents one successful attempt and the preceding failed attempts.
+  const failedAttempts = clears.reduce((sum, clear) => sum + (clear.deaths ?? 0), 0);
+  const averageSeconds = Math.max(4, durationSeconds / clears.length);
+
+  return {
+    averageSeconds,
+    floorsPerMin: 60 / averageSeconds,
+    survivalRate: clears.length / (clears.length + failedAttempts),
+  };
+}
+
 export function computeOfflineProgress(
   state: GameState,
   elapsedSeconds: number,
   rng = Math.random
 ): OfflineReport | null {
-  if (elapsedSeconds < 30 || state.certifiedClears.length < 3) {
-    return null;
-  }
+  const rate = getCertifiedClearRate(state.certifiedClears);
+  if (!rate || elapsedSeconds < 30) return null;
 
-  // Cap offline catch-up at 12 hours (per spec: 1–12 hour idle runs)
+  // Cap offline catch-up at 12 hours (per spec: 1–12 hour idle runs).
   const cappedSeconds = Math.min(elapsedSeconds, 12 * 3600);
-  const avgDuration =
-    state.certifiedClears.reduce((acc, c) => acc + c.durationSeconds, 0) /
-    state.certifiedClears.length;
-  const floorsSimulated = Math.max(1, Math.floor(cappedSeconds / Math.max(4, avgDuration)));
+  const effectiveSeconds = cappedSeconds * rate.survivalRate;
+  const floorsSimulated = Math.floor(effectiveSeconds / rate.averageSeconds);
+  const clears = state.certifiedClears.slice(-3);
 
-  const avgXp =
-    state.certifiedClears.reduce((acc, c) => acc + c.xpGained, 0) / state.certifiedClears.length;
-  const avgSalvage =
-    state.certifiedClears.reduce((acc, c) => acc + c.salvageGained, 0) /
-    state.certifiedClears.length;
-  const avgRift =
-    state.certifiedClears.reduce((acc, c) => acc + c.riftShardsGained, 0) /
-    state.certifiedClears.length;
+  const avgXp = clears.reduce((sum, clear) => sum + clear.xpGained, 0) / clears.length;
+  const avgSalvage = clears.reduce((sum, clear) => sum + clear.salvageGained, 0) / clears.length;
+  const avgRift = clears.reduce((sum, clear) => sum + clear.riftShardsGained, 0) / clears.length;
 
   const xpGained = Math.round(avgXp * floorsSimulated);
   const baseSalvage = Math.round(avgSalvage * floorsSimulated);
@@ -1221,7 +1226,9 @@ export function computeOfflineProgress(
 
   // Simulate sample drops through the player's Loot Filter
   const stats = computeHeroStats(state);
-  const sampleDrops = Math.min(60, Math.max(3, Math.round(floorsSimulated * 0.8)));
+  const deathlessFloors = Math.floor(cappedSeconds / rate.averageSeconds);
+  const deathlessDrops = Math.min(60, Math.max(3, Math.round(deathlessFloors * 0.8)));
+  const sampleDrops = floorsSimulated > 0 ? Math.floor(deathlessDrops * rate.survivalRate) : 0;
   let itemsKept = 0;
   let itemsSalvaged = 0;
   let extraSalvage = 0;
@@ -1238,10 +1245,33 @@ export function computeOfflineProgress(
     }
   }
 
+  // Repeated farming drives rewards. Pushing harder floors costs progressively more time.
+  const certifiedFloor = Math.max(...clears.map((clear) => clear.floor));
+  const certifiedHp = monsterHpForFloor(certifiedFloor);
+  let remainingSeconds = effectiveSeconds;
+  let floorsAdvanced = 0;
+  while (floorsAdvanced < floorsSimulated) {
+    const nextFloorHp = monsterHpForFloor(state.floor + floorsAdvanced);
+    const clearSeconds = rate.averageSeconds * Math.max(1, nextFloorHp / certifiedHp);
+    if (!Number.isFinite(clearSeconds) || clearSeconds > remainingSeconds) break;
+    remainingSeconds -= clearSeconds;
+    floorsAdvanced += 1;
+  }
+  if (floorsAdvanced > 0) {
+    state.floor += floorsAdvanced;
+    state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
+    state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
+    state.floorStartedAtTick = null;
+    state.floorDeaths = 0;
+  }
+  if (floorsSimulated > 0) state.streak = Math.floor(state.streak * rate.survivalRate);
+
   return {
     elapsedSeconds: cappedSeconds,
-    certifiedFloorsPerMin: Math.round((60 / Math.max(4, avgDuration)) * 10) / 10,
+    certifiedFloorsPerMin: rate.floorsPerMin,
+    certifiedSurvivalRate: rate.survivalRate,
     floorsSimulated,
+    floorsAdvanced,
     xpGained,
     salvageShardsGained: baseSalvage + extraSalvage,
     riftShardsGained,
@@ -1273,6 +1303,8 @@ export function triggerPrestige(
   state.streak = 0;
   state.activeRiftMods = [];
   state.certifiedClears = [];
+  state.floorStartedAtTick = null;
+  state.floorDeaths = 0;
   state.inventory = [];
 
   // Seed Capital Paragon passive
