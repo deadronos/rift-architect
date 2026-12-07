@@ -3,6 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { HERO_CLASSES, RARITY_META, RIFT_MODIFIERS } from '../engine/data';
 import { getRenderAlpha, getRenderFrame, useGameStore } from '../store/gameStore';
+import { FloorModeControls } from './FloorModeControls';
 import { Leaf, Pause, Play, Shield, Skull, Sparkles } from 'lucide-react';
 
 const MAX_MELEE_INSTANCES = 140;
@@ -672,6 +673,10 @@ export const Viewport3D: React.FC = () => {
             Eco
           </button>
         </div>
+      </div>
+
+      <div className="absolute bottom-16 left-3 z-20 rounded-lg border border-slate-800/90 bg-slate-950/85 px-2.5 py-2 shadow-lg backdrop-blur-md">
+        <FloorModeControls />
       </div>
 
       {/* Bottom-Left HUD: Hero HP / Barrier & Active Rift Mods */}

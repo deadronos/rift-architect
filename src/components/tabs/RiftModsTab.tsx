@@ -4,6 +4,7 @@ import { MAX_STREAK_STACKS, RIFT_MODIFIERS } from '../../engine/data';
 import { getRiftModMultipliers } from '../../engine/stats';
 import { RiftModifierId } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
+import { FloorModeControls } from '../FloorModeControls';
 
 export const RiftModsTab: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -14,6 +15,10 @@ export const RiftModsTab: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col gap-4 overflow-y-auto pr-1">
+      <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5">
+        <FloorModeControls />
+        <p className="mt-2 text-[11px] text-slate-400">Changing floors starts a new encounter.</p>
+      </div>
       {/* Streak & Risk Summary */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">

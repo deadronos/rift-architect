@@ -1,8 +1,9 @@
 import { unzlibSync, zlibSync } from 'fflate';
+import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
-import type { GameState } from './types';
+import type { ClearedFloorRange, GameState } from './types';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
 const INVALID_SAVE = 'Invalid Rift Architect save string';
@@ -104,6 +105,20 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     return false;
   }
 
+  if (state.clearedFloorRanges !== undefined) {
+    if (!Array.isArray(state.clearedFloorRanges)) return false;
+    let previousEnd = -1;
+    for (const range of state.clearedFloorRanges) {
+      if (!Array.isArray(range) || range.length !== 2) return false;
+      const [first, last] = range;
+      if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
+          first < 1 || first <= previousEnd || last < first || last > (state.maxFloorThisSeason ?? state.floor)) {
+        return false;
+      }
+      previousEnd = last;
+    }
+  }
+
   const collections = [
     state.inventory,
     state.gambits,
@@ -133,7 +148,7 @@ function decodeSave(encoded: string): { state: Partial<GameState>; pendingMutati
 
 function hydrateSave(state: Partial<GameState>): GameState {
   const defaults = createInitialGameState();
-  return {
+  const hydrated: GameState = {
     ...defaults,
     ...state,
     paragonRanks: {
@@ -157,6 +172,25 @@ function hydrateSave(state: Partial<GameState>): GameState {
       },
     },
   };
+  if (state.clearedFloorRanges === undefined) {
+    if (!Number.isSafeInteger(hydrated.maxFloorThisSeason) || hydrated.maxFloorThisSeason < hydrated.floor) {
+      hydrated.maxFloorThisSeason = hydrated.floor;
+    }
+    hydrated.clearedFloorRanges = inferLegacyClearedFloors(hydrated);
+  }
+  hydrated.floorMode = state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
+  return hydrated;
+}
+
+function inferLegacyClearedFloors(state: GameState): ClearedFloorRange[] {
+  // Legacy saves lack complete history. Infer the prefix through the latest certified
+  // floor, or through the floor before the seasonal high when no certification survives.
+  const highestCertified = state.certifiedClears.reduce((highest, record) => {
+    const floor = record?.floor;
+    return Number.isSafeInteger(floor) && floor <= state.maxFloorThisSeason ? Math.max(highest, floor) : highest;
+  }, 0);
+  const last = highestCertified || state.maxFloorThisSeason - 1;
+  return last >= 1 ? [[1, last]] : [];
 }
 
 export function importSaveString(encoded: string): GameState {

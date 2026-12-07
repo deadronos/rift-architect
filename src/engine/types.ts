@@ -269,6 +269,7 @@ export interface DungeonFloor {
 
 export interface FloorClearRecord {
   floor: number;
+  mode?: FloorMode; // Legacy records came from Push mode.
   durationSeconds: number;
   deaths?: number; // Legacy certified clears were deathless.
   xpGained: number;
@@ -297,6 +298,9 @@ export interface OfflineReport {
   itemsSalvaged: number;
 }
 
+export type FloorMode = 'push' | 'farm';
+export type ClearedFloorRange = [first: number, last: number];
+
 export interface GameState {
   tick: number;
   season: number;
@@ -305,6 +309,8 @@ export interface GameState {
   xp: number;
   xpToNext: number;
   floor: number;
+  floorMode: FloorMode;
+  clearedFloorRanges: ClearedFloorRange[];
   maxFloorThisSeason: number;
   highestFloorEver: number;
   streak: number; // consecutive floor clears without dying (each +5%, max 40 => +200%)
