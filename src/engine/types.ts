@@ -72,6 +72,8 @@ export interface GambitSlot {
 export interface StatFilterRule {
   id: string;
   minRarity: 'magic' | 'rare' | 'epic';
+  slot?: EquipmentSlot | null;
+  operator?: 'and' | 'or';
   stat1: StatKey;
   minVal1: number;
   useSecondStat: boolean;

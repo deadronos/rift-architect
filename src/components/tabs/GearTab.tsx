@@ -14,9 +14,9 @@ import {
   INVENTORY_CAPACITY,
   RARITY_META,
 } from '../../engine/data';
-import { getSalvageValue } from '../../engine/loot';
+import { evaluateLootFilter, getSalvageValue } from '../../engine/loot';
 import { computeItemScore } from '../../engine/stats';
-import { EquipmentSlot, Item } from '../../engine/types';
+import { Affix, EquipmentSlot, Item } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 
 export const GearTab: React.FC = () => {
@@ -29,9 +29,17 @@ export const GearTab: React.FC = () => {
   const craftUpgrade = useGameStore((s) => s.craftUpgrade);
   const lockHeirloom = useGameStore((s) => s.lockHeirloom);
 
-  const [selected, setSelected] = useState<{ itemId: string; isEquipped: boolean; slot?: EquipmentSlot } | null>(
-    null
-  );
+  const [selected, setSelected] = useState<{ itemId: string; isEquipped: boolean; slot?: EquipmentSlot } | null>(null);
+  const [affixLock, setAffixLock] = useState<{
+    itemId: string;
+    stat: Affix['stat'];
+    value: number;
+  } | null>(null);
+
+  function selectItem(next: typeof selected) {
+    if (next?.itemId !== selected?.itemId) setAffixLock(null);
+    setSelected(next);
+  }
 
   // Resolve currently selected item cleanly
   let selectedItem: Item | null = null;
@@ -48,6 +56,12 @@ export const GearTab: React.FC = () => {
       selectedIsEquipped = false;
     }
   }
+
+  const canReforge = selectedItem?.rarity === 'rare' || selectedItem?.rarity === 'epic';
+  const lockedAffix = canReforge && affixLock && selectedItem?.id === affixLock.itemId
+    ? selectedItem.affixes.find((affix) => affix.stat === affixLock.stat && affix.value === affixLock.value)
+    : undefined;
+  const reforgeCost = lockedAffix ? CRAFTING_COSTS.reforgeWithLock : CRAFTING_COSTS.reforgeRare;
 
   const equippedComparison =
     selectedItem && !selectedIsEquipped ? gameState.equipment[selectedItem.slot] : null;
@@ -77,8 +91,8 @@ export const GearTab: React.FC = () => {
                   key={id}
                   onClick={() =>
                     item
-                      ? setSelected({ itemId: item.id, isEquipped: true, slot: id })
-                      : setSelected(null)
+                      ? selectItem({ itemId: item.id, isEquipped: true, slot: id })
+                      : selectItem(null)
                   }
                   className={`text-left rounded-lg border p-2.5 transition cursor-pointer ${
                     isSel
@@ -192,7 +206,7 @@ export const GearTab: React.FC = () => {
                       <button
                         onClick={() => {
                           salvageItem(selectedItem!.id);
-                          setSelected(null);
+                          selectItem(null);
                         }}
                         className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 hover:text-rose-300 border border-slate-700 text-slate-200 text-xs flex items-center gap-1 transition cursor-pointer"
                       >
@@ -210,7 +224,7 @@ export const GearTab: React.FC = () => {
                       <button
                         onClick={() => {
                           if (selectedSlot) unequipSlot(selectedSlot);
-                          setSelected(null);
+                          selectItem(null);
                         }}
                         className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition cursor-pointer"
                       >
@@ -225,14 +239,32 @@ export const GearTab: React.FC = () => {
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 flex items-center gap-1">
                     <Hammer className="w-3 h-3" /> Craft:
                   </span>
-                  {(selectedItem.rarity === 'rare' || selectedItem.rarity === 'epic') && (
-                    <button
-                      onClick={() => craftReforge(selectedItem!.id, selectedIsEquipped)}
-                      disabled={gameState.salvageShards < CRAFTING_COSTS.reforgeRare}
-                      className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-[11px] text-amber-300 flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Reforge ({CRAFTING_COSTS.reforgeRare} Shards)
-                    </button>
+                  {canReforge && (
+                    <>
+                      <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                        Lock 1 Affix
+                        <select
+                          value={lockedAffix?.stat ?? ''}
+                          onChange={(e) => {
+                            const affix = selectedItem.affixes.find(({ stat }) => stat === e.target.value);
+                            setAffixLock(affix ? { itemId: selectedItem.id, stat: affix.stat, value: affix.value } : null);
+                          }}
+                          className="max-w-48 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                        >
+                          <option value="">None</option>
+                          {selectedItem.affixes.map((affix) => (
+                            <option key={affix.stat} value={affix.stat}>{affix.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        onClick={() => craftReforge(selectedItem.id, selectedIsEquipped, lockedAffix)}
+                        disabled={gameState.salvageShards < reforgeCost}
+                        className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-[11px] text-amber-300 flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" /> Reforge ({reforgeCost} Shards)
+                      </button>
+                    </>
                   )}
                   {(selectedItem.rarity === 'magic' || selectedItem.rarity === 'rare') && (
                     <button
@@ -308,12 +340,16 @@ export const GearTab: React.FC = () => {
             }
             const meta = RARITY_META[item.rarity];
             const isSel = !selectedIsEquipped && selected?.itemId === item.id;
+            const preview = gameState.lootFilter.tier2Unlocked
+              ? evaluateLootFilter(item, gameState.lootFilter, gameState.equipment, gameState.level)
+              : null;
+            const matchedRule = preview?.action === 'keep' ? preview.matchedRule : undefined;
             return (
               <button
                 key={item.id}
-                onClick={() => setSelected({ itemId: item.id, isEquipped: false })}
+                onClick={() => selectItem({ itemId: item.id, isEquipped: false })}
                 onDoubleClick={() => equipItem(item.id)}
-                title={`${item.name} (Double-click to equip)`}
+                title={`${item.name} (Double-click to equip)${preview ? `\nFilter Test Preview · ${preview.reason}` : ''}`}
                 className={`h-14 rounded-lg border p-1.5 text-left flex flex-col justify-between transition cursor-pointer ${
                   isSel
                     ? 'ring-2 ring-amber-400 border-amber-400 bg-slate-800'
@@ -327,6 +363,14 @@ export const GearTab: React.FC = () => {
                 <div className={`text-[11px] font-semibold truncate ${meta.color}`}>
                   {item.name}
                 </div>
+                {matchedRule && preview && (
+                  <span
+                    title={`Filter Test Preview · ${preview.reason}`}
+                    className="self-start rounded bg-emerald-950 px-1 text-[9px] leading-3 font-medium text-emerald-300"
+                  >
+                    Rule {matchedRule.number}
+                  </span>
+                )}
               </button>
             );
           })}
