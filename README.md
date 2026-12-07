@@ -34,6 +34,10 @@ Use Node.js 22.12 or newer within the Node 22 LTS line to match CI.
 
 See the [engine module map](docs/engine-map.md) for the tick order and module boundaries.
 
+## Performance profiling
+
+See the [startup and rendering profile](docs/performance-profiling.md) for the production-build probe, device measurements, and budgets.
+
 ## Deploying
 
 GitHub Pages deploys when a `v*` tag is pushed (for example, `v1.0.0`). Tag a commit that already includes the deployment workflow. The workflow tests and builds the game before publishing it to [GitHub Pages](https://deadronos.github.io/rift-architect/).
