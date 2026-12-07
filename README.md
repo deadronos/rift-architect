@@ -25,6 +25,10 @@ npm run dev
 - `npm run build` — Type-check and build for production
 - `npm test` — Run headless simulation and formula unit tests (Vitest)
 
+## Deploying
+
+GitHub Pages deploys when a `v*` tag is pushed (for example, `v1.0.0`). Tag a commit that already includes the deployment workflow. The workflow tests and builds the game before publishing it to [GitHub Pages](https://deadronos.github.io/rift-architect/).
+
 ## Blender Kit
 
 Regenerate `public/models/dungeon_kit.glb` with Blender’s headless runner:
