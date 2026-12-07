@@ -42,20 +42,19 @@ export function ViewportShell({ children }: { children: ReactNode }) {
           </div>
           {!hud.bossDefeated && (
             <>
-              <div className="mb-1 flex items-center justify-between gap-1.5 text-xs">
+              <div className="mb-1 flex items-start justify-between gap-1.5 text-xs leading-tight">
                 <span
-                  className={`flex min-w-0 items-center gap-1 ${bossActive ? 'text-rose-200' : 'text-slate-300'}`}
+                  className={`flex min-w-0 items-start gap-1 ${bossActive ? 'text-rose-200' : 'text-slate-300'}`}
                 >
-                  {bossActive && <Skull className="size-3 shrink-0" aria-hidden="true" />}
-                  <span className="truncate" title={encounterLabel}>
-                    {encounterLabel}
-                  </span>
+                  {bossActive && <Skull className="mt-0.5 size-3 shrink-0" aria-hidden="true" />}
+                  <span className="min-w-0 break-words">{encounterLabel}</span>
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-slate-100">
                   {bossActive ? `${encounterPct}%` : `${hud.kills} / ${hud.killQuota}`}
                 </span>
               </div>
               <div
+                key={bossActive ? 'boss' : 'quota'}
                 role="progressbar"
                 aria-label={bossActive ? `${encounterLabel} health` : encounterLabel}
                 aria-valuenow={encounterValue}
