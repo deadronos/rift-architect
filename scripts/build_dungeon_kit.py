@@ -14,8 +14,8 @@ OUT = ROOT / "public" / "models" / "dungeon_kit.glb"
 SWATCHES = {
     "obsidian": "212536",
     "ink": "333047",
-    "slate": "424057",
-    "stone": "514F64",
+    "slate": "48425D",
+    "stone": "534C69",
     "vein": "767389",
     "light": "9996AD",
     "bronze": "9C7350",
@@ -121,7 +121,7 @@ def floor_tile():
         (.47, .37, .92, 1.09, "stone"), (-.48, .49, .90, .89, "slate"),
     ]:
         tile.slab(x, y, width, height, -.065, .065, .034, "ink", color)
-    tile.slab(.45, .29, .20, .20, 0, .009, .004, "vein", "vein", math.pi / 4)
+    tile.slab(.45, .29, .20, .20, 0, .009, .004, "slate", "stone", math.pi / 4)
     return tile
 
 
@@ -142,14 +142,15 @@ def wall_segment():
 
 def pillar():
     pillar = Piece("Pillar")
-    pillar.round(8, [(0, .51, "obsidian"), (.14, .51, "slate"), (.25, .42, "stone"),
-                     (.29, .35, "bronze"), (.36, .35, "stone"), (1.84, .26, "bronze"),
+    # Keep the plinth aligned with the navigation obstacle radius.
+    pillar.round(8, [(0, .52, "obsidian"), (.12, .52, "obsidian"), (.21, .48, "vein"),
+                     (.29, .35, "obsidian"), (.36, .35, "ink"), (1.84, .26, "bronze"),
                      (1.92, .35, "vein"), (2.05, .43, "stone"), (2.22, .39, "ink")])
     for angle in range(4):
         theta = angle * math.pi / 2
         pillar.slab(.29 * math.cos(theta), .29 * math.sin(theta), .11, .13, .39,
                     1.22, .025, "ink", "vein", theta)
-    pillar.round(6, [(2.13, .22, "pool"), (2.31, .29, "aqua"), (2.49, .06, "aqua")])
+    pillar.round(6, [(2.13, .25, "stone"), (2.26, .28, "vein"), (2.40, .12, "light")])
     return pillar
 
 
@@ -159,7 +160,7 @@ def portal_stairs():
                       (.24, 1.55, "slate"), (.35, 1.55, "bronze"), (.40, 1.28, "ink")])
     for y, base, width in [(-1.5, 0, 2.48), (-1.20, .10, 2.18), (-.93, .20, 1.87)]:
         portal.slab(0, y, width, .58, base, .18, .04, "ink", "vein")
-    portal.round(10, [(.405, 1.01, "bronze"), (.46, .96, "pool"), (.47, .8, "aqua")])
+    portal.round(10, [(.405, 1.01, "bronze"), (.46, .96, "pool"), (.47, .8, "pool")])
     for x in (-.96, .96):
         portal.round(6, [(.37, .34, "ink"), (.57, .33, "stone"), (1.39, .21, "bronze"),
                          (1.63, .28, "vein"), (1.74, .19, "gold")], (x, .38))
@@ -167,14 +168,14 @@ def portal_stairs():
         angle = math.pi * i / 6
         x, z = math.cos(angle) * .98, 1.58 + math.sin(angle) * .86
         portal.slab(x, .38, .36, .42, z - .12, .34, .045, "stone", "bronze")
-        portal.slab(x, .135, .16, .08, z - .01, .16, .022, "pool", "aqua")
+        portal.slab(x, .125, .22, .12, z - .02, .20, .026, "pool", "aqua")
     return portal
 
 
 def hero():
     hero = Piece("Hero_Base")
-    hero.round(12, [(0, .61, "obsidian"), (.05, .66, "bronze"), (.10, .63, "gold"),
-                    (.14, .57, "ink"), (.16, .55, "slate")])
+    hero.round(12, [(0, .70, "obsidian"), (.06, .76, "obsidian"), (.10, .76, "bone"),
+                    (.16, .72, "steel"), (.18, .62, "ink"), (.19, .57, "slate")])
     for x in (-.16, .16):
         hero.slab(x, -.035, .26, .36, .15, .27, .04, "ink", "steel")
     hero.round(6, [(.37, .22, "linen"), (.69, .36, "steel"), (.92, .31, "bone"),
@@ -191,7 +192,7 @@ def hero():
 
 def mob_melee():
     mob = Piece("Mob_Melee")
-    mob.round(8, [(0, .40, "ink"), (.07, .43, "linen"), (.12, .36, "hide")])
+    mob.slab(0, 0, .90, .82, 0, .12, .033, "ink", "hide")
     for x in (-.16, .16):
         mob.slab(x, -.07, .25, .36, .10, .29, .03, "hide", "steel", x)
     mob.round(6, [(.24, .22, "linen"), (.57, .37, "steel"), (.72, .32, "bone"),
@@ -207,17 +208,17 @@ def mob_melee():
 
 def mob_ranged():
     mob = Piece("Mob_Ranged_Boss")
-    mob.round(10, [(0, .43, "ink"), (.07, .47, "linen"), (.14, .41, "hide"),
-                   (.21, .41, "linen"), (.67, .26, "steel"), (.82, .32, "bone"),
-                   (.91, .21, "linen")], angle=math.pi / 10)
+    mob.round(6, [(0, .40, "ink"), (.07, .44, "linen"), (.14, .37, "hide"),
+                  (.21, .35, "linen"), (.67, .23, "steel"), (.82, .28, "bone"),
+                  (.91, .19, "linen")], angle=math.pi / 6)
     mob.round(6, [(.72, .23, "linen"), (.94, .30, "steel"), (1.06, .25, "bone"),
                   (1.22, .06, "bone")], (0, -.05), math.pi / 6)
     mob.slab(0, -.28, .27, .10, .85, .13, .025, "visor", "ember")
     for x in (-.39, .39):
         mob.slab(x, 0, .16, .22, .53, .30, .04, "linen", "steel")
         mob.round(5, [(.75, .12, "hide"), (.96, .15, "steel"), (1.11, .029, "bone")], (x, 0))
-    mob.round(6, [(.19, .053, "linen"), (.99, .053, "steel"), (1.02, .12, "steel"),
-                  (1.12, .16, "bone"), (1.22, .04, "bone")], (.43, -.19))
+    mob.round(6, [(.19, .053, "linen"), (1.17, .053, "steel"), (1.21, .12, "steel"),
+                  (1.32, .16, "bone"), (1.46, .04, "bone")], (.46, -.19))
     return mob
 
 
