@@ -46,7 +46,9 @@ export interface PlayerActions {
   equipItem: (itemId: string) => void;
   unequipSlot: (slot: EquipmentSlot) => void;
   salvageItem: (itemId: string) => void;
-  salvageAllNonUnique: () => void;
+  salvageAllNonUnique: (itemIds?: string[]) => void;
+  claimOverflowItem: (itemId: string) => void;
+  claimAllOverflow: () => void;
   craftReforge: (itemId: string, isEquipped: boolean, lock?: Pick<Affix, 'stat' | 'value'>) => void;
   craftUpgrade: (itemId: string, isEquipped: boolean) => void;
   lockHeirloom: (slot: EquipmentSlot) => void;
@@ -136,13 +138,18 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       s.totalItemsSalvaged += 1;
     },
 
-    salvageAllNonUnique: () => {
+    salvageAllNonUnique: (itemIds) => {
       const s = simRuntime.state;
+      const allowedIds = Array.isArray(itemIds) ? new Set(itemIds) : null;
       const kept = [];
       let gained = 0;
       let count = 0;
       for (const item of s.inventory) {
-        if (item.rarity === 'unique' || item.isHeirloom) {
+        if (
+          item.rarity === 'unique' ||
+          item.isHeirloom ||
+          (allowedIds !== null && !allowedIds.has(item.id))
+        ) {
           kept.push(item);
         } else {
           gained += getSalvageValue(item);
@@ -154,6 +161,33 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       s.salvageShards += gained;
       s.totalItemsSalvaged += count;
       pushLog(s, 'system', `Salvaged ${count} items for +${gained} Salvage Shards.`);
+    },
+
+    claimOverflowItem: (itemId) => {
+      const s = simRuntime.state;
+      if (s.inventory.length >= INVENTORY_CAPACITY) return;
+      const idx = s.uniqueClaimOverflow.findIndex((i) => i.id === itemId);
+      if (idx === -1) return;
+      const [claimed] = s.uniqueClaimOverflow.splice(idx, 1);
+      s.inventory.push(claimed);
+      pushLog(s, 'loot', `Claimed ${claimed.name} from Unique Claim Overflow.`);
+    },
+
+    claimAllOverflow: () => {
+      const s = simRuntime.state;
+      let claimedCount = 0;
+      while (s.uniqueClaimOverflow.length > 0 && s.inventory.length < INVENTORY_CAPACITY) {
+        const claimed = s.uniqueClaimOverflow.shift();
+        if (!claimed) break;
+        s.inventory.push(claimed);
+        claimedCount += 1;
+      }
+      if (claimedCount === 0) return;
+      pushLog(
+        s,
+        'loot',
+        `Claimed ${claimedCount} Unique ${claimedCount === 1 ? 'item' : 'items'} from Claim Overflow.`,
+      );
     },
 
     craftReforge: (itemId, isEquipped, lock) => {

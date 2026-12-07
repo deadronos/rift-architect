@@ -4,6 +4,7 @@ import {
   RARITY_META,
   RARITY_ORDER,
   STAT_META,
+  UNIQUE_CLAIM_OVERFLOW_CAPACITY,
   UNIQUE_TEMPLATES,
 } from './data';
 import { computeItemScore, getItemStatValue } from './stats';
@@ -354,7 +355,7 @@ export function evaluateLootFilter(
 export function processDroppedItem(
   state: GameState,
   item: Item,
-): { outcome: 'equipped' | 'kept' | 'salvaged' | 'lost'; salvageGain: number } {
+): { outcome: 'equipped' | 'kept' | 'queued_overflow' | 'salvaged' | 'lost'; salvageGain: number } {
   const decision = evaluateLootFilter(item, state.lootFilter, state.equipment, state.level);
 
   if (decision.action === 'salvage') {
@@ -387,8 +388,15 @@ export function processDroppedItem(
     return { outcome: 'equipped', salvageGain: 0 };
   }
 
-  // Keep in inventory (30 slots max; excess lost if full per spec)
+  // Keep in inventory (30 slots max; Uniques overflow into bounded claim queue, others lost)
   if (state.inventory.length >= INVENTORY_CAPACITY) {
+    if (item.rarity === 'unique') {
+      if (state.uniqueClaimOverflow.length < UNIQUE_CLAIM_OVERFLOW_CAPACITY) {
+        state.uniqueClaimOverflow.push(item);
+        return { outcome: 'queued_overflow', salvageGain: 0 };
+      }
+      return { outcome: 'lost', salvageGain: 0 };
+    }
     return { outcome: 'lost', salvageGain: 0 };
   }
   state.inventory.push(item);

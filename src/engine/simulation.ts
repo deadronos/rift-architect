@@ -1,4 +1,11 @@
-import { MAX_STREAK_STACKS, PRESTIGE_UNLOCK_FLOOR, SKILLS, TICK_SECONDS } from './data';
+import {
+  INVENTORY_CAPACITY,
+  MAX_STREAK_STACKS,
+  PRESTIGE_UNLOCK_FLOOR,
+  SKILLS,
+  TICK_SECONDS,
+  UNIQUE_CLAIM_OVERFLOW_CAPACITY,
+} from './data';
 import { isClearedFloor, recordClearedFloor } from './floorProgress';
 import { generateItem, processDroppedItem } from './loot';
 import {
@@ -33,6 +40,7 @@ import {
   GroundLoot,
   HeroClassId,
   HeroEntity,
+  Item,
   OfflineReport,
   ParagonNodeId,
   ProjectileEntity,
@@ -120,6 +128,7 @@ export function createInitialGameState(): GameState {
       ring: null,
     },
     inventory: [],
+    uniqueClaimOverflow: [],
     heirloomItem: null,
     gambits: [
       {
@@ -904,13 +913,42 @@ function nextFloor(state: GameState) {
   return state.floorMode === 'farm' ? state.floor : state.floor + 1;
 }
 
+function recordDroppedItem(state: GameState, world: SimWorld, item: Item): void {
+  const res = processDroppedItem(state, item);
+  world.floorSalvageAcc += res.salvageGain;
+  world.floorItemsAcc += 1;
+  if (item.rarity === 'unique') {
+    if (res.outcome === 'queued_overflow') {
+      pushLog(
+        state,
+        'loot',
+        `UNIQUE OVERFLOW: ${item.name} (${item.slot}) queued for claim (${state.uniqueClaimOverflow.length}/${UNIQUE_CLAIM_OVERFLOW_CAPACITY}).`,
+      );
+    } else if (res.outcome === 'lost') {
+      pushLog(
+        state,
+        'system',
+        `Unique Claim Overflow full (${UNIQUE_CLAIM_OVERFLOW_CAPACITY}/${UNIQUE_CLAIM_OVERFLOW_CAPACITY})! Lost ${item.name}.`,
+      );
+    } else {
+      pushLog(state, 'loot', `UNIQUE DROP: ${item.name} (${item.slot})!`);
+    }
+  } else if (res.outcome === 'equipped') {
+    pushLog(state, 'loot', `Auto-equipped ${item.name} (${item.rarity}).`);
+  } else if (res.outcome === 'lost') {
+    pushLog(
+      state,
+      'system',
+      `Inventory full (${INVENTORY_CAPACITY}/${INVENTORY_CAPACITY})! Lost ${item.name}.`,
+    );
+  }
+}
+
 function collectGroundLoot(state: GameState, world: SimWorld): void {
   for (const drop of world.groundLoot) {
     if (!drop.collected) {
       drop.collected = true;
-      const res = processDroppedItem(state, drop.item);
-      world.floorSalvageAcc += res.salvageGain;
-      world.floorItemsAcc += 1;
+      recordDroppedItem(state, world, drop.item);
     }
   }
 }
@@ -1254,16 +1292,7 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
     const age = state.tick - drop.spawnTick;
     if (age >= 8 && (dist(hero.x, hero.z, drop.x, drop.z) <= 5.5 || age >= 22)) {
       drop.collected = true;
-      const res = processDroppedItem(state, drop.item);
-      world.floorSalvageAcc += res.salvageGain;
-      world.floorItemsAcc += 1;
-      if (drop.item.rarity === 'unique') {
-        pushLog(state, 'loot', `UNIQUE DROP: ${drop.item.name} (${drop.item.slot})!`);
-      } else if (res.outcome === 'equipped') {
-        pushLog(state, 'loot', `Auto-equipped ${drop.item.name} (${drop.item.rarity}).`);
-      } else if (res.outcome === 'lost') {
-        pushLog(state, 'system', `Inventory full (30/30)! Lost ${drop.item.name}.`);
-      }
+      recordDroppedItem(state, world, drop.item);
       continue;
     }
     remainingLoot.push(drop);
@@ -1344,6 +1373,8 @@ export function computeOfflineProgress(
   const sampleDrops = floorsSimulated > 0 ? Math.floor(deathlessDrops * rate.survivalRate) : 0;
   let itemsKept = 0;
   let itemsSalvaged = 0;
+  let uniquesQueued = 0;
+  let itemsLost = 0;
   let extraSalvage = 0;
 
   for (let i = 0; i < sampleDrops; i++) {
@@ -1355,6 +1386,10 @@ export function computeOfflineProgress(
     } else if (res.outcome === 'kept' || res.outcome === 'equipped') {
       itemsKept += 1;
       extraSalvage += res.salvageGain;
+    } else if (res.outcome === 'queued_overflow') {
+      uniquesQueued += 1;
+    } else if (res.outcome === 'lost') {
+      itemsLost += 1;
     }
   }
 
@@ -1402,6 +1437,8 @@ export function computeOfflineProgress(
     riftShardsGained,
     itemsKept,
     itemsSalvaged,
+    uniquesQueued,
+    itemsLost,
   };
 }
 
@@ -1433,6 +1470,7 @@ export function triggerPrestige(
   state.floorStartedAtTick = null;
   state.floorDeaths = 0;
   state.inventory = [];
+  state.uniqueClaimOverflow = [];
 
   // Seed Capital Paragon passive
   const seedRank = state.paragonRanks.starting_shards ?? 0;
