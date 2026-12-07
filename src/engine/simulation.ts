@@ -4,6 +4,7 @@ import {
   SKILLS,
   TICK_SECONDS,
 } from './data';
+import { isClearedFloor, recordClearedFloor } from './floorProgress';
 import { generateItem, processDroppedItem } from './loot';
 import {
   circleHitTime,
@@ -32,6 +33,7 @@ import {
   EnemyEntity,
   EnemyKind,
   FloorClearRecord,
+  FloorMode,
   GameState,
   GroundLoot,
   HeroClassId,
@@ -89,6 +91,8 @@ export function createInitialGameState(): GameState {
     xp: 0,
     xpToNext: xpRequiredForLevel(1),
     floor: 1,
+    floorMode: 'push',
+    clearedFloorRanges: [],
     maxFloorThisSeason: 1,
     highestFloorEver: 1,
     streak: 0,
@@ -614,7 +618,7 @@ function handleEnemyDeath(
 
   if (enemy.kind === 'boss') {
     world.floorData.bossDefeated = true;
-    pushLog(state, 'boss', `${enemy.name} slain! Portal to Floor ${state.floor + 1} opened.`);
+    pushLog(state, 'boss', `${enemy.name} slain! Portal to Floor ${nextFloor(state)} opened.`);
   }
 }
 
@@ -871,11 +875,11 @@ function executeSkill(
   }
 }
 
-function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
-  const durationTicks = Math.max(10, state.tick - (state.floorStartedAtTick ?? state.tick));
-  const durationSeconds = durationTicks * TICK_SECONDS;
+function nextFloor(state: GameState) {
+  return state.floorMode === 'farm' ? state.floor : state.floor + 1;
+}
 
-  // Collect any uncollected ground loot before leaving floor
+function collectGroundLoot(state: GameState, world: SimWorld): void {
   for (const drop of world.groundLoot) {
     if (!drop.collected) {
       drop.collected = true;
@@ -884,9 +888,60 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
       world.floorItemsAcc += 1;
     }
   }
+}
 
+export function changeFloorMode(
+  state: GameState,
+  world: SimWorld,
+  mode: FloorMode,
+  farmFloor?: number,
+): SimWorld {
+  if (mode === 'push' && state.floorMode === 'push') return world;
+
+  let target: number;
+  if (mode === 'farm' && farmFloor !== undefined && isClearedFloor(state, farmFloor)) {
+    target = farmFloor;
+  } else if (mode === 'push') {
+    target = state.maxFloorThisSeason;
+  } else {
+    return world;
+  }
+
+  if (mode === state.floorMode && target === state.floor) return world;
+  state.floorMode = mode;
+  if (target === state.floor) return world;
+
+  collectGroundLoot(state, world);
+  state.floor = target;
+  // A manual switch starts a new encounter while keeping the cost of the unfinished attempt.
+  const nextWorld = createSimWorld(state);
+  const spawn = nextWorld.hero;
+  nextWorld.hero = {
+    ...world.hero,
+    x: spawn.x,
+    z: spawn.z,
+    prevX: spawn.x,
+    prevZ: spawn.z,
+    facing: spawn.facing,
+    hp: Math.min(world.hero.hp, spawn.maxHp),
+    maxHp: spawn.maxHp,
+    isMoving: false,
+    targetEnemyId: null,
+  };
+  return nextWorld;
+}
+
+function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
+  const durationTicks = Math.max(10, state.tick - (state.floorStartedAtTick ?? state.tick));
+  const durationSeconds = durationTicks * TICK_SECONDS;
+  collectGroundLoot(state, world);
+  recordClearedFloor(state);
+
+  const modeClears = state.certifiedClears.filter((clear) => (clear.mode ?? 'push') === state.floorMode);
+  if (modeClears.length >= 3) state.certifiedClears.splice(state.certifiedClears.indexOf(modeClears[0]), 1);
   state.certifiedClears.push({
     floor: state.floor,
+    mode: state.floorMode,
     durationSeconds,
     deaths: state.floorDeaths,
     xpGained: world.floorXpAcc,
@@ -894,11 +949,10 @@ function advanceFloor(state: GameState, world: SimWorld, rng: () => number) {
     riftShardsGained: world.floorRiftShardsAcc,
     itemsDropped: world.floorItemsAcc,
   });
-  if (state.certifiedClears.length > 3) state.certifiedClears.shift();
 
   state.streak = Math.min(MAX_STREAK_STACKS, state.streak + 1);
   const clearedFloor = state.floor;
-  state.floor += 1;
+  state.floor = nextFloor(state);
   state.floorStartedAtTick = state.tick;
   state.floorDeaths = 0;
   state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
@@ -1193,19 +1247,27 @@ export function getCertifiedClearRate(history: readonly FloorClearRecord[]) {
   };
 }
 
+export function getOfflineClearHistory(state: GameState): readonly FloorClearRecord[] {
+  return state.certifiedClears.filter((clear) => state.floorMode === 'farm'
+    ? clear.floor === state.floor
+    : clear.mode !== 'farm'
+  ).slice(-3);
+}
+
 export function computeOfflineProgress(
   state: GameState,
   elapsedSeconds: number,
   rng = Math.random
 ): OfflineReport | null {
-  const rate = getCertifiedClearRate(state.certifiedClears);
+  const farming = state.floorMode === 'farm';
+  const clears = getOfflineClearHistory(state);
+  const rate = getCertifiedClearRate(clears);
   if (!rate || elapsedSeconds < 30) return null;
 
   // Cap offline catch-up at 12 hours (per spec: 1–12 hour idle runs).
   const cappedSeconds = Math.min(elapsedSeconds, 12 * 3600);
   const effectiveSeconds = cappedSeconds * rate.survivalRate;
   const floorsSimulated = Math.floor(effectiveSeconds / rate.averageSeconds);
-  const clears = state.certifiedClears.slice(-3);
 
   const avgXp = clears.reduce((sum, clear) => sum + clear.xpGained, 0) / clears.length;
   const avgSalvage = clears.reduce((sum, clear) => sum + clear.salvageGained, 0) / clears.length;
@@ -1245,28 +1307,34 @@ export function computeOfflineProgress(
     }
   }
 
-  // Repeated farming drives rewards. Pushing harder floors costs progressively more time.
-  const certifiedFloor = Math.max(...clears.map((clear) => clear.floor));
-  const certifiedHp = monsterHpForFloor(certifiedFloor);
-  // Require new live evidence before extrapolating more than three unobserved clears.
-  const highestProjectedClear = certifiedFloor + 3;
-  let remainingSeconds = effectiveSeconds;
   let floorsAdvanced = 0;
-  while (floorsAdvanced < floorsSimulated && state.floor + floorsAdvanced <= highestProjectedClear) {
-    const nextFloorHp = monsterHpForFloor(state.floor + floorsAdvanced);
-    const clearSeconds = rate.averageSeconds * Math.max(1, nextFloorHp / certifiedHp);
-    if (!Number.isFinite(clearSeconds) || clearSeconds > remainingSeconds) break;
-    remainingSeconds -= clearSeconds;
-    floorsAdvanced += 1;
+  if (!farming) {
+    // Repeated farming drives rewards. Pushing harder floors costs progressively more time.
+    const certifiedFloor = Math.max(...clears.map((clear) => clear.floor));
+    const certifiedHp = monsterHpForFloor(certifiedFloor);
+    // Require new live evidence before extrapolating more than three unobserved clears.
+    const highestProjectedClear = certifiedFloor + 3;
+    let remainingSeconds = effectiveSeconds;
+    while (floorsAdvanced < floorsSimulated && state.floor + floorsAdvanced <= highestProjectedClear) {
+      const nextFloorHp = monsterHpForFloor(state.floor + floorsAdvanced);
+      const clearSeconds = rate.averageSeconds * Math.max(1, nextFloorHp / certifiedHp);
+      if (!Number.isFinite(clearSeconds) || clearSeconds > remainingSeconds) break;
+      remainingSeconds -= clearSeconds;
+      floorsAdvanced += 1;
+    }
+    if (floorsAdvanced > 0) {
+      state.floor += floorsAdvanced;
+      state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
+      state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
+      state.floorStartedAtTick = null;
+      state.floorDeaths = 0;
+    }
   }
-  if (floorsAdvanced > 0) {
-    state.floor += floorsAdvanced;
-    state.maxFloorThisSeason = Math.max(state.maxFloorThisSeason, state.floor);
-    state.highestFloorEver = Math.max(state.highestFloorEver, state.floor);
-    state.floorStartedAtTick = null;
-    state.floorDeaths = 0;
+  if (floorsSimulated > 0) {
+    state.streak = farming && rate.survivalRate === 1
+      ? Math.min(MAX_STREAK_STACKS, state.streak + floorsSimulated)
+      : Math.floor(state.streak * rate.survivalRate);
   }
-  if (floorsSimulated > 0) state.streak = Math.floor(state.streak * rate.survivalRate);
 
   return {
     elapsedSeconds: cappedSeconds,
@@ -1301,6 +1369,8 @@ export function triggerPrestige(
   state.xp = 0;
   state.xpToNext = xpRequiredForLevel(1);
   state.floor = 1;
+  state.floorMode = 'push';
+  state.clearedFloorRanges = [];
   state.maxFloorThisSeason = 1;
   state.streak = 0;
   state.activeRiftMods = [];

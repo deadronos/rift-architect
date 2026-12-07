@@ -1,7 +1,7 @@
 import React from 'react';
 import { Flame, Shield, Sparkles, Swords, Wind } from 'lucide-react';
 import { MAX_STREAK_STACKS } from '../engine/data';
-import { getCertifiedClearRate } from '../engine/simulation';
+import { getCertifiedClearRate, getOfflineClearHistory } from '../engine/simulation';
 import { useGameStore } from '../store/gameStore';
 
 export const TelemetryAndLog: React.FC = () => {
@@ -9,7 +9,8 @@ export const TelemetryAndLog: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const streakPct = Math.min(MAX_STREAK_STACKS, gameState.streak) * 5;
 
-  const certified = getCertifiedClearRate(gameState.certifiedClears);
+  const clearHistory = getOfflineClearHistory(gameState);
+  const certified = getCertifiedClearRate(clearHistory);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-[#0d1018]">
@@ -65,7 +66,7 @@ export const TelemetryAndLog: React.FC = () => {
             <strong className="text-slate-200 font-mono">
               {certified
                 ? `${certified.floorsPerMin.toFixed(1)} floors/min · ${Math.round(certified.survivalRate * 100)}% survival`
-                : `${gameState.certifiedClears.length}/3 clears`}
+                : `${clearHistory.length}/3 clears`}
             </strong>
           </span>
         </div>

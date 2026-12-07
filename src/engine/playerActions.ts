@@ -6,7 +6,7 @@ import {
   RIFT_MODIFIERS,
 } from './data';
 import { getSalvageValue, reforgeItem, upgradeItemRarity } from './loot';
-import { createSimWorld, pushLog, type SimWorld, triggerPrestige } from './simulation';
+import { changeFloorMode, createSimWorld, pushLog, type SimWorld, triggerPrestige } from './simulation';
 import {
   computeHeroStats,
   getMaxFilterRules,
@@ -16,6 +16,7 @@ import {
 import type {
   AutoEquipWeights,
   EquipmentSlot,
+  FloorMode,
   GambitConditionId,
   GameState,
   HeroClassId,
@@ -61,6 +62,7 @@ export interface PlayerActions {
 
   // Rift Mods
   activateRiftMod: (modId: RiftModifierId) => void;
+  setFloorMode: (mode: FloorMode, farmFloor?: number) => void;
 
   // Paragon & Prestige
   buyParagonNode: (nodeId: ParagonNodeId) => void;
@@ -313,6 +315,10 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     updateFilterWeight: (stat, value) => {
       simRuntime.state.lootFilter.weights[stat] = Math.max(0, Math.min(25, value));
+    },
+
+    setFloorMode: (mode, farmFloor) => {
+      simRuntime.world = changeFloorMode(simRuntime.state, simRuntime.world, mode, farmFloor);
     },
 
     activateRiftMod: (modId) => {
