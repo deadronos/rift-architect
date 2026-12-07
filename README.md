@@ -5,7 +5,7 @@ A 3D isometric idle ARPG where you don't control the hero's movement—you progr
 ## Features
 
 - **10 Hz Headless Combat Simulation**: Runs in a dedicated Web Worker and streams render snapshots to the 3D viewport. Elapsed-time catch-up covers delayed ticks, with certified offline progress available after longer suspensions.
-- **3D Isometric Tabletop Diorama**: Built with React Three Fiber using `<InstancedMesh>` for tiles, walls, pillars, enemies, projectiles, AoE telegraphs, and glowing loot beams, plus procedural miniature animations and an **Eco Mode** toggle (`frameloop="demand"`).
+- **3D Isometric Tabletop Diorama**: React Three Fiber renders a seven-mesh Draco-compressed Blender kit with instanced terrain and enemies, batched combat effects, procedural miniature animations, and an **Eco Mode** toggle (`frameloop="demand"`).
 - **Gambit AI Priority Queue**: Pair Skill Gems with tactical Conditions evaluated top-to-bottom every tick (up to 6 slots via Paragon).
 - **3-Tier Loot Filter & Crafting Bench**: Unlock rarity auto-salvage (Tier 1), stat-based `AND` keep exceptions (Tier 2), and weighted auto-equip scoring (Tier 3, with Uniques always kept for manual build-crafting).
 - **Rift Juicing & Streak Multiplier**: Stack risk/reward modifiers using Rift Shards and build up to `+200%` Drop Quantity on consecutive deathless clears.
@@ -24,6 +24,17 @@ npm run dev
 - `npm run dev` — Start the Vite dev server
 - `npm run build` — Type-check and build for production
 - `npm test` — Run headless simulation and formula unit tests (Vitest)
+
+## Blender Kit
+
+Regenerate `public/models/dungeon_kit.glb` with Blender’s headless runner:
+
+```bash
+blender -b -P scripts/build_dungeon_kit.py
+npx gltfjsx@6.5.3 public/models/dungeon_kit.glb --types --keepnames --output /tmp/dungeon_kit.tsx
+```
+
+On macOS, Blender’s executable is typically at `/Applications/Blender.app/Contents/MacOS/Blender`. The generator embeds the 256 × 256 palette in the GLB. Keep the node and material bindings in `src/components/dungeonKit.ts` in sync with the generated types. The app serves the Draco decoder from its own build assets.
 
 ## License
 

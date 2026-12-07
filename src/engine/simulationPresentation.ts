@@ -67,7 +67,7 @@ export function buildRenderFrame(state: GameState, world: SimWorld) {
     paused: state.paused,
     simSpeed: state.simSpeed,
     world: {
-      floorData: { props: floorData.props, bossDefeated: floorData.bossDefeated },
+      floorData: { props: floorData.props, bossDefeated: floorData.bossDefeated, portalPos: floorData.portalPos },
       hero: {
         ...movingPosition(hero),
         facing: hero.facing,
