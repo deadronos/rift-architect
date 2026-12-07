@@ -1,10 +1,21 @@
+import { unzlibSync, zlibSync } from 'fflate';
 import { createInitialGameState } from './simulation';
-import { GameState } from './types';
+import type { GameState } from './types';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
+const INVALID_SAVE = 'Invalid Rift Architect save string';
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
-function toBase64Utf8(str: string): string {
-  const bytes = new TextEncoder().encode(str);
+// The Base64 data begins with "RA" + codec version 2 + a 32-bit JSON byte count.
+// The JSON envelope version remains independent of the compression format.
+const SAVE_FORMAT = [0x52, 0x41, 2];
+const HEADER_BYTES = SAVE_FORMAT.length + 4;
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_COMPRESSED_BYTES = MAX_JSON_BYTES + 64 * 1024;
+const MAX_BASE64_CHARS = 4 * Math.ceil((HEADER_BYTES + MAX_COMPRESSED_BYTES) / 3);
+
+function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
@@ -12,32 +23,75 @@ function toBase64Utf8(str: string): string {
   return btoa(binary);
 }
 
-function fromBase64Utf8(b64: string): string {
-  const binary = atob(b64.trim());
+function fromBase64(encoded: string): Uint8Array {
+  const trimmed = encoded.trim();
+  if (trimmed.length > MAX_BASE64_CHARS) throw new Error(INVALID_SAVE);
+  const binary = atob(trimmed);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
-export function exportSaveString(state: GameState): string {
+function adler32(bytes: Uint8Array): number {
+  let low = 1;
+  let high = 0;
+  for (const byte of bytes) {
+    low = (low + byte) % 65521;
+    high = (high + low) % 65521;
+  }
+  return (high << 16 | low) >>> 0;
+}
+
+function readSaveJson(bytes: Uint8Array): string {
+  if (bytes[0] !== SAVE_FORMAT[0] || bytes[1] !== SAVE_FORMAT[1]) {
+    return decoder.decode(bytes);
+  }
+  // A zlib stream includes a two-byte header and a four-byte checksum.
+  if (bytes.length <= HEADER_BYTES + 6 || bytes[2] !== SAVE_FORMAT[2]) throw new Error(INVALID_SAVE);
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const jsonLength = view.getUint32(SAVE_FORMAT.length);
+  if (jsonLength === 0 || jsonLength > MAX_JSON_BYTES) throw new Error(INVALID_SAVE);
+
+  // The spare byte lets us detect output that fills the buffer past the advertised length.
+  const json = unzlibSync(bytes.subarray(HEADER_BYTES), { out: new Uint8Array(jsonLength + 1) });
+  if (json.length !== jsonLength || adler32(json) !== view.getUint32(bytes.length - 4)) {
+    throw new Error(INVALID_SAVE);
+  }
+  return decoder.decode(json);
+}
+
+export function exportSaveString(state: GameState, savedAt = Date.now()): string {
   const payload = {
     v: 1,
-    savedAt: Date.now(),
+    savedAt,
     state: {
       ...state,
-      lastSavedAt: Date.now(),
+      lastSavedAt: savedAt,
     },
   };
-  return toBase64Utf8(JSON.stringify(payload));
+  const json = encoder.encode(JSON.stringify(payload));
+  if (json.length > MAX_JSON_BYTES) throw new Error('Rift Architect save is too large');
+
+  const compressed = zlibSync(json);
+  const bytes = new Uint8Array(HEADER_BYTES + compressed.length);
+  bytes.set(SAVE_FORMAT);
+  new DataView(bytes.buffer).setUint32(SAVE_FORMAT.length, json.length);
+  bytes.set(compressed, HEADER_BYTES);
+  return toBase64(bytes);
 }
 
 export function importSaveString(encoded: string): GameState {
-  const raw = fromBase64Utf8(encoded);
-  const parsed = JSON.parse(raw) as { v?: number; state?: Partial<GameState> };
+  let parsed: { v?: number; state?: Partial<GameState> } | null;
+  try {
+    parsed = JSON.parse(readSaveJson(fromBase64(encoded)));
+  } catch {
+    throw new Error(INVALID_SAVE);
+  }
   if (!parsed || !parsed.state || typeof parsed.state.floor !== 'number') {
-    throw new Error('Invalid Rift Architect save string');
+    throw new Error(INVALID_SAVE);
   }
 
   const defaults = createInitialGameState();
@@ -67,9 +121,9 @@ export function importSaveString(encoded: string): GameState {
   };
 }
 
-export function saveToLocalStorage(state: GameState): void {
+export function saveToLocalStorage(state: GameState, savedAt = Date.now()): void {
   try {
-    const encoded = exportSaveString(state);
+    const encoded = exportSaveString(state, savedAt);
     localStorage.setItem(STORAGE_KEY, encoded);
   } catch {
     // Ignore storage quota errors in restricted contexts
