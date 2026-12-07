@@ -14,55 +14,59 @@ export function ViewportShell({ children }: { children: ReactNode }) {
   const togglePaused = useGameStore((s) => s.togglePaused);
   const setSimSpeed = useGameStore((s) => s.setSimSpeed);
 
-  const quotaPct = Math.min(100, Math.round((hud.kills / Math.max(1, hud.killQuota)) * 100));
-  const hpPct = Math.max(
+  const bossActive = hud.bossSpawned && !hud.bossDefeated;
+  const encounterLabel = bossActive ? hud.bossName || 'Boss' : 'Kill quota';
+  const encounterMaximum = Math.max(1, bossActive ? hud.bossMaxHp : hud.killQuota);
+  const encounterValue = Math.max(
     0,
-    Math.min(100, Math.round((hud.heroHp / Math.max(1, hud.heroMaxHp)) * 100)),
+    Math.min(encounterMaximum, bossActive ? hud.bossHp : hud.kills),
   );
-  const bossPct =
-    hud.bossMaxHp > 0 ? Math.max(0, Math.round((hud.bossHp / hud.bossMaxHp) * 100)) : 0;
+  const encounterPct = Math.round((encounterValue / encounterMaximum) * 100);
+  const hpMaximum = Math.max(1, hud.heroMaxHp);
+  const hpValue = Math.max(0, Math.min(hpMaximum, hud.heroHp));
+  const hpPct = Math.round((hpValue / hpMaximum) * 100);
 
   return (
     <div className="relative w-full h-full lg:h-[54%] lg:min-h-[290px] bg-[#090b10] border-b border-slate-800/80 overflow-hidden select-none">
       {children}
       {/* Top HUD: Floor Progress & Viewport Controls */}
       <div className="absolute top-2 left-2 right-2 lg:top-3 lg:left-3 lg:right-3 flex flex-wrap sm:flex-nowrap items-start justify-between gap-1.5 sm:gap-2 z-20 pointer-events-none">
-        <div className="bg-slate-950/85 border border-slate-800/90 rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2 backdrop-blur-md min-w-[130px] flex-1 sm:flex-none sm:min-w-[205px] shadow-lg">
-          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
-            <span className="font-semibold text-amber-300 tracking-wide shrink-0">
-              FLOOR {hud.floorNumber}
+        <div className="min-w-[136px] flex-1 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1.5 shadow-lg backdrop-blur-md sm:max-w-64 sm:px-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="shrink-0 text-sm font-bold text-amber-200">
+              Floor {hud.floorNumber}
             </span>
-            <span className="font-mono text-slate-300 truncate">
-              {hud.bossDefeated
-                ? 'PORTAL OPEN'
-                : hud.bossSpawned
-                  ? 'BOSS ACTIVE'
-                  : `${quotaPct}% (${hud.kills}/${hud.killQuota})`}
-            </span>
+            {hud.bossDefeated && (
+              <span className="text-xs font-semibold text-sky-300">Portal open</span>
+            )}
           </div>
-          <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className={`h-full transition-all duration-200 ${
-                hud.bossDefeated ? 'bg-sky-400' : hud.bossSpawned ? 'bg-rose-500' : 'bg-amber-400'
-              }`}
-              style={{ width: `${hud.bossSpawned ? 100 : quotaPct}%` }}
-            />
-          </div>
-          {hud.bossSpawned && !hud.bossDefeated && hud.bossName && (
-            <div className="mt-1.5 pt-1 border-t border-slate-800">
-              <div className="flex items-center justify-between text-[11px] text-rose-300 mb-0.5">
-                <span className="flex items-center gap-1 font-medium truncate max-w-[140px]">
-                  <Skull className="w-3 h-3 shrink-0" /> {hud.bossName}
+          {!hud.bossDefeated && (
+            <>
+              <div className="mb-1 flex items-start justify-between gap-1.5 text-xs leading-tight">
+                <span
+                  className={`flex min-w-0 items-start gap-1 ${bossActive ? 'text-rose-200' : 'text-slate-300'}`}
+                >
+                  {bossActive && <Skull className="mt-0.5 size-3 shrink-0" aria-hidden="true" />}
+                  <span className="min-w-0 break-words">{encounterLabel}</span>
                 </span>
-                <span className="font-mono">{bossPct}%</span>
+                <span className="shrink-0 font-semibold tabular-nums text-slate-100">
+                  {bossActive ? `${encounterPct}%` : `${hud.kills} / ${hud.killQuota}`}
+                </span>
               </div>
-              <div className="h-1.5 w-full bg-rose-950 rounded-full overflow-hidden">
+              <div
+                key={bossActive ? 'boss' : 'quota'}
+                role="progressbar"
+                aria-label={bossActive ? `${encounterLabel} health` : encounterLabel}
+                aria-valuenow={encounterValue}
+                aria-valuemax={encounterMaximum}
+                className="h-1.5 overflow-hidden rounded-full bg-slate-800"
+              >
                 <div
-                  className="h-full bg-rose-500 transition-all duration-150"
-                  style={{ width: `${bossPct}%` }}
+                  className={`h-full transition-[width] duration-150 ${bossActive ? 'bg-rose-500' : 'bg-amber-400'}`}
+                  style={{ width: `${encounterPct}%` }}
                 />
               </div>
-            </div>
+            </>
           )}
         </div>
 
@@ -123,9 +127,9 @@ export function ViewportShell({ children }: { children: ReactNode }) {
         </div>
 
         <div className="flex items-end justify-between gap-2">
-          <div className="bg-slate-950/85 border border-slate-800/90 rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2 backdrop-blur-md min-w-[160px] flex-1 sm:flex-none sm:min-w-[205px] shadow-lg">
+          <div className="bg-slate-950/85 border border-slate-800/90 rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2 backdrop-blur-md min-w-[142px] flex-1 sm:flex-none sm:min-w-[205px] shadow-lg">
             <div className="flex items-center justify-between text-[11px] sm:text-xs mb-1">
-              <span className="text-slate-300 font-medium flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
                 Hero HP
                 {hud.heroBarrier > 0 && (
                   <span className="text-[10px] text-sky-300 bg-sky-500/20 px-1.5 py-0.5 rounded flex items-center gap-0.5">
@@ -133,13 +137,19 @@ export function ViewportShell({ children }: { children: ReactNode }) {
                   </span>
                 )}
               </span>
-              <span className="font-mono text-slate-200">
+              <span className="text-sm leading-4 font-bold tabular-nums text-slate-100">
                 {hud.heroHp} / {hud.heroMaxHp}
               </span>
             </div>
-            <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div
+              role="meter"
+              aria-label="Hero health"
+              aria-valuenow={hpValue}
+              aria-valuemax={hpMaximum}
+              className="h-2 w-full overflow-hidden rounded-full bg-slate-800"
+            >
               <div
-                className={`h-full transition-all duration-150 ${
+                className={`h-full transition-[width] duration-150 ${
                   hpPct < 35 ? 'bg-rose-500' : hpPct < 65 ? 'bg-amber-400' : 'bg-emerald-500'
                 }`}
                 style={{ width: `${hpPct}%` }}
@@ -153,9 +163,9 @@ export function ViewportShell({ children }: { children: ReactNode }) {
               {activeRiftMods.map((m) => (
                 <span
                   key={m}
-                  className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-950/90 border border-rose-500/60 text-rose-200 flex items-center gap-1"
+                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-950/85 text-slate-300 flex items-center gap-1"
                 >
-                  <Sparkles className="w-2.5 h-2.5 text-rose-400" />
+                  <Sparkles className="w-2.5 h-2.5 text-slate-400" aria-hidden="true" />
                   {RIFT_MODIFIERS[m].name}
                 </span>
               ))}
