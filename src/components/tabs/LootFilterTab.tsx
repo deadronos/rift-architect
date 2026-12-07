@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { Filter, Lock, Plus, ShieldAlert, Sliders, Trash2, Unlock } from 'lucide-react';
 import { LOOT_FILTER_UNLOCK_COSTS, RARITY_META, STAT_META } from '../../engine/data';
 import { getMaxFilterRules } from '../../engine/stats';
@@ -6,6 +6,47 @@ import { AutoEquipWeights, StatKey } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 
 const STAT_KEYS = Object.keys(STAT_META) as StatKey[];
+
+interface FilterNumberInputProps {
+  value: number;
+  onValueChange: (value: number) => void;
+  className: string;
+  min?: number;
+  max?: number;
+  step?: string;
+}
+
+function FilterNumberInput({ value, onValueChange, className, min, max, step }: FilterNumberInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    // Worker checkpoints can lag behind typing. Preserve the browser's draft while focused.
+    if (input && input !== input.ownerDocument.activeElement) input.value = String(value);
+  }, [value]);
+
+  return (
+    <input
+      ref={inputRef}
+      type="number"
+      defaultValue={value}
+      min={min}
+      max={max}
+      step={step}
+      className={className}
+      onChange={({ currentTarget }) => {
+        if (Number.isFinite(currentTarget.valueAsNumber)) onValueChange(currentTarget.valueAsNumber);
+      }}
+      onBlur={({ currentTarget }) => {
+        const draft = currentTarget.valueAsNumber;
+        const normalized = Number.isFinite(draft)
+          ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, draft))
+          : value;
+        currentTarget.value = String(normalized);
+      }}
+    />
+  );
+}
 
 export const LootFilterTab: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -129,12 +170,9 @@ export const LootFilterTab: React.FC = () => {
                 ))}
               </select>
               <span className="text-slate-400">≥</span>
-              <input
-                type="number"
+              <FilterNumberInput
                 value={rule.minVal1}
-                onChange={(e) =>
-                  updateTier2Rule(rule.id, { minVal1: Number(e.target.value) || 0 })
-                }
+                onValueChange={(minVal1) => updateTier2Rule(rule.id, { minVal1 })}
                 className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
               />
 
@@ -166,12 +204,9 @@ export const LootFilterTab: React.FC = () => {
                     ))}
                   </select>
                   <span className="text-slate-400">≥</span>
-                  <input
-                    type="number"
+                  <FilterNumberInput
                     value={rule.minVal2}
-                    onChange={(e) =>
-                      updateTier2Rule(rule.id, { minVal2: Number(e.target.value) || 0 })
-                    }
+                    onValueChange={(minVal2) => updateTier2Rule(rule.id, { minVal2 })}
                     className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
                   />
                 </>
@@ -242,13 +277,12 @@ export const LootFilterTab: React.FC = () => {
               <span className="text-[10px] uppercase tracking-wider text-slate-400">
                 {STAT_META[stat].short} Weight
               </span>
-              <input
-                type="number"
+              <FilterNumberInput
                 step="0.25"
-                min="0"
-                max="25"
+                min={0}
+                max={25}
                 value={lf.weights[stat]}
-                onChange={(e) => updateFilterWeight(stat, Number(e.target.value) || 0)}
+                onValueChange={(value) => updateFilterWeight(stat, value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-amber-300"
               />
             </div>
