@@ -76,10 +76,13 @@ export function buildRenderFrame(state: GameState, world: SimWorld) {
         lastAttackTick: hero.lastAttackTick,
         barrier: hero.barrier,
       },
+      damageNumbers: state.ecoMode ? [] : world.damageNumbers.slice(),
       enemies: world.enemies.map((enemy) => ({
         ...movingPosition(enemy),
         facing: enemy.facing,
         kind: enemy.kind,
+        hp: enemy.hp,
+        maxHp: enemy.maxHp,
         lastHitTick: enemy.lastHitTick,
         chillTicks: enemy.chillTicks,
       })),

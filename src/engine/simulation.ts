@@ -51,6 +51,20 @@ function nextEntityId(prefix: string): string {
   return `${prefix}_${(entitySeq++).toString(36)}`;
 }
 
+export const MAX_DAMAGE_NUMBERS = 48;
+const DAMAGE_NUMBER_HISTORY_TICKS = 8;
+let nextDamageNumberId = 1;
+
+export interface DamageNumber {
+  id: number;
+  tick: number;
+  x: number;
+  z: number;
+  enemyKind: EnemyEntity['kind'];
+  damage: number;
+  crit: boolean;
+}
+
 export interface SimWorld {
   hero: HeroEntity;
   enemies: EnemyEntity[];
@@ -58,6 +72,7 @@ export interface SimWorld {
   telegraphs: AoETelegraph[];
   groundLoot: GroundLoot[];
   vfx: SkillVfx[];
+  damageNumbers: DamageNumber[];
   floorData: DungeonFloor;
   floorXpAcc: number;
   floorSalvageAcc: number;
@@ -413,6 +428,7 @@ export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
     telegraphs: [],
     groundLoot: [],
     vfx: [],
+    damageNumbers: [],
     floorData,
     floorXpAcc: 0,
     floorSalvageAcc: 0,
@@ -574,6 +590,19 @@ function dealDamageToEnemy(
 
   enemy.hp -= dmg;
   enemy.lastHitTick = state.tick;
+
+  if (!state.ecoMode) {
+    if (world.damageNumbers.length === MAX_DAMAGE_NUMBERS) world.damageNumbers.shift();
+    world.damageNumbers.push({
+      id: nextDamageNumberId++,
+      tick: state.tick,
+      x: enemy.x,
+      z: enemy.z,
+      enemyKind: enemy.kind,
+      damage: dmg,
+      crit: isCrit,
+    });
+  }
 
   const uniques = getEquippedUniqueEffects(state.equipment);
 
@@ -978,6 +1007,9 @@ export function stepSimulation(state: GameState, world: SimWorld, rng = Math.ran
 
   state.floorStartedAtTick ??= state.tick;
   state.tick += 1;
+  while (world.damageNumbers.length && state.tick - world.damageNumbers[0].tick >= DAMAGE_NUMBER_HISTORY_TICKS) {
+    world.damageNumbers.shift();
+  }
   const hero = world.hero;
   const stats = computeHeroStats(state, hero.buffs);
   hero.maxHp = stats.maxHp;

@@ -22,10 +22,15 @@ const initialWorld = createSimWorld(initialState);
 const presentation = {
   frame: buildRenderFrame(initialState, initialWorld),
   receivedAt: performance.now(),
+  connectionVersion: 0,
 };
 
 export function getRenderFrame() {
   return presentation.frame;
+}
+
+export function getRenderConnectionVersion(): number {
+  return presentation.connectionVersion;
 }
 
 export function getRenderAlpha(): number {
@@ -203,6 +208,11 @@ function createLocalConnection(): SimulationConnection {
 }
 
 function initialize(active: SimulationConnection) {
+  presentation.connectionVersion += 1;
+  presentation.frame = {
+    ...presentation.frame,
+    world: { ...presentation.frame.world, damageNumbers: [] },
+  };
   active.send({
     type: 'init',
     state: checkpoint?.state ?? initialState,
