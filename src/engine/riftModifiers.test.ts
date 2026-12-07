@@ -8,6 +8,8 @@ import { advanceFloor, spawnFloorBoss } from './simulation/encounter';
 import type { RiftModifierId } from './types';
 
 const rng = () => 0.5;
+// Use a floor past the early loot curve for fixed-count payout and rarity samples.
+const payoutFloor = 11;
 const allMods = Object.values(RIFT_MODIFIERS).map((mod) => mod.id);
 
 describe('rift modifier timing', () => {
@@ -30,11 +32,17 @@ describe('rift modifier timing', () => {
     spawnFloorBoss(state, world);
     const boss = world.enemies.at(-1)!;
     handleEnemyDeath(state, world, boss, rng);
+
+    const baseline = createInitialGameState();
+    const baselineWorld = createSimWorld(baseline, rng);
+    handleEnemyDeath(baseline, baselineWorld, boss, rng);
+    expect(baselineWorld.groundLoot.length).toBeGreaterThan(0);
+
     advanceFloor(state, world, rng);
     expect(state.certifiedClears[0]).toMatchObject({
       xpGained: 85,
       riftShardsGained: 12,
-      itemsDropped: 2,
+      itemsDropped: baselineWorld.groundLoot.length,
     });
     expect(state.activeRiftMods).toEqual(['dense_floors', 'glass_cannon']);
     expect(state.queuedRiftMods).toEqual([]);
@@ -68,7 +76,7 @@ describe('rift modifier timing', () => {
     const baseline = importSaveString(exportSaveString(state));
     baseline.queuedRiftMods = [];
     const report = computeOfflineProgress(saved, 60, rng);
-    expect(report?.floorsSimulated).toBeGreaterThan(0);
+    expect(report?.floorsAdvanced).toBeGreaterThan(0);
     expect(report).toEqual(computeOfflineProgress(baseline, 60, rng));
     const runtime = { state: saved, world: createSimWorld(saved, rng) };
     createPlayerActionHandler(runtime)(['setFloorMode', 'farm', 1]);
@@ -96,6 +104,7 @@ describe('rift modifier timing', () => {
 
   it('applies the Glass Cannon unique weight to boss drops only after activation', () => {
     const state = createInitialGameState();
+    state.floor = payoutFloor;
     state.equipment = {
       weapon: null,
       helm: null,
@@ -119,16 +128,17 @@ describe('rift modifier timing', () => {
   });
 
   it.each<{ mods: RiftModifierId[]; xp: number; shards: number; drops: number }>([
-    { mods: [], xp: 85, shards: 12, drops: 2 },
-    { mods: ['volatile_packs'], xp: 85, shards: 22, drops: 2 },
-    { mods: ['dense_floors'], xp: 119, shards: 12, drops: 3 },
-    { mods: ['glass_cannon'], xp: 85, shards: 12, drops: 2 },
-    { mods: ['frenzied_haste'], xp: 98, shards: 14, drops: 4 },
-    { mods: ['armored_elites'], xp: 102, shards: 15, drops: 2 },
-    { mods: ['boss_rush'], xp: 111, shards: 26, drops: 3 },
-    { mods: allMods, xp: 213, shards: 71, drops: 5 },
-  ])('pays floor-one boss rewards for $mods', ({ mods, xp, shards, drops }) => {
+    { mods: [], xp: 264, shards: 18, drops: 2 },
+    { mods: ['volatile_packs'], xp: 264, shards: 32, drops: 2 },
+    { mods: ['dense_floors'], xp: 370, shards: 18, drops: 3 },
+    { mods: ['glass_cannon'], xp: 264, shards: 18, drops: 2 },
+    { mods: ['frenzied_haste'], xp: 304, shards: 22, drops: 4 },
+    { mods: ['armored_elites'], xp: 317, shards: 23, drops: 2 },
+    { mods: ['boss_rush'], xp: 343, shards: 40, drops: 3 },
+    { mods: allMods, xp: 663, shards: 107, drops: 5 },
+  ])('pays floor 11 boss rewards for $mods', ({ mods, xp, shards, drops }) => {
     const state = createInitialGameState();
+    state.floor = payoutFloor;
     state.activeRiftMods = mods;
     const world = createSimWorld(state, rng);
     spawnFloorBoss(state, world);
