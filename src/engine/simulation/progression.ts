@@ -110,6 +110,7 @@ export function createInitialGameState(): GameState {
       },
     },
     activeRiftMods: [],
+    queuedRiftMods: [],
     certifiedClears: [],
     floorStartedAtTick: null,
     floorDeaths: 0,
@@ -155,6 +156,7 @@ export function triggerPrestige(
   state.maxFloorThisSeason = 1;
   state.streak = 0;
   state.activeRiftMods = [];
+  state.queuedRiftMods = [];
   state.certifiedClears = [];
   state.floorStartedAtTick = null;
   state.floorDeaths = 0;

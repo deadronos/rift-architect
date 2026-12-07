@@ -1,6 +1,7 @@
 import {
   INVENTORY_CAPACITY,
   MAX_STREAK_STACKS,
+  RIFT_MODIFIERS,
   TICK_SECONDS,
   UNIQUE_CLAIM_OVERFLOW_CAPACITY,
 } from '../data';
@@ -345,6 +346,13 @@ export function advanceFloor(state: GameState, world: SimWorld, rng: () => numbe
     'clear',
     `Cleared Floor ${clearedFloor} in ${durationSeconds.toFixed(1)}s! Streak: +${state.streak * 5}% Drop Qty.`,
   );
+
+  if (state.queuedRiftMods.length > 0) {
+    const activated = state.queuedRiftMods.map((id) => RIFT_MODIFIERS[id].name);
+    state.activeRiftMods.push(...state.queuedRiftMods);
+    state.queuedRiftMods = [];
+    pushLog(state, 'system', `Active Rift Mods: ${activated.join(', ')}.`);
+  }
 
   const nextWorld = createSimWorld(state, rng);
   // Preserve hero current HP ratio gently + small breather heal on floor advance

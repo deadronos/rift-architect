@@ -1,5 +1,5 @@
 import { unzlibSync, zlibSync } from 'fflate';
-import { UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
@@ -132,6 +132,7 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     state.uniqueClaimOverflow,
     state.gambits,
     state.activeRiftMods,
+    state.queuedRiftMods,
     state.certifiedClears,
     state.log,
     state.lootFilter?.tier2Rules,
@@ -198,6 +199,15 @@ function hydrateSave(state: Partial<GameState>): GameState {
         .filter((item) => item && typeof item === 'object' && item.rarity === 'unique')
         .slice(0, UNIQUE_CLAIM_OVERFLOW_CAPACITY)
     : [];
+  hydrated.activeRiftMods = [...new Set(hydrated.activeRiftMods)].filter(
+    (id) => typeof id === 'string' && Object.hasOwn(RIFT_MODIFIERS, id),
+  );
+  hydrated.queuedRiftMods = [...new Set(hydrated.queuedRiftMods)].filter(
+    (id) =>
+      typeof id === 'string' &&
+      Object.hasOwn(RIFT_MODIFIERS, id) &&
+      !hydrated.activeRiftMods.includes(id),
+  );
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
   return hydrated;
