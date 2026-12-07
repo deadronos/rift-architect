@@ -116,15 +116,16 @@ describe('simulation characterization', () => {
     const report = computeOfflineProgress(state, 300, rng);
     expect(report).toMatchObject({
       certifiedSurvivalRate: 0.75,
-      floorsSimulated: 11,
+      rewardEquivalentClears: 2.25,
       floorsAdvanced: 3,
-      xpGained: 550,
-      salvageShardsGained: 110,
-      riftShardsGained: 132,
-      itemsKept: 9,
+      xpGained: 112,
+      salvageShardsGained: 0,
+      riftShardsGained: 13,
+      itemRolls: 3,
+      itemsKept: 3,
     });
     expect(state.floor).toBe(7);
-    expect(state.level).toBe(5);
-    expect(calls()).toBe(95);
+    expect(state.level).toBe(2);
+    expect(calls()).toBe(28);
   });
 });

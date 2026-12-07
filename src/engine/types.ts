@@ -289,11 +289,12 @@ export interface OfflineReport {
   elapsedSeconds: number;
   certifiedFloorsPerMin: number;
   certifiedSurvivalRate: number;
-  floorsSimulated: number;
+  rewardEquivalentClears: number;
   floorsAdvanced: number;
   xpGained: number;
   salvageShardsGained: number;
   riftShardsGained: number;
+  itemRolls: number;
   itemsKept: number;
   itemsSalvaged: number;
   uniquesQueued: number;

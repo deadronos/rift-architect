@@ -227,8 +227,8 @@ describe('Rift Architect — Headless 10 Hz Simulation & Meta Loop', () => {
     ];
     const report = computeOfflineProgress(state, 3600, mulberry32(99));
     expect(report).not.toBeNull();
-    expect(report!.floorsSimulated).toBeGreaterThan(100);
-    expect(report!.xpGained).toBeGreaterThan(30000);
+    expect(report!.rewardEquivalentClears).toBeCloseTo(32.727);
+    expect(report!.xpGained).toBe(11454);
     expect(computeHeroStats(state).baseDps).toBeGreaterThan(0);
   });
 });

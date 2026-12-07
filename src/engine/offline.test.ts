@@ -81,20 +81,22 @@ describe('certified offline progress', () => {
     expect(partialReport).toMatchObject({
       certifiedFloorsPerMin: 3,
       certifiedSurvivalRate: 0.6,
-      floorsSimulated: 3,
+      itemRolls: 0,
       floorsAdvanced: 2,
-      xpGained: 150,
-      salvageShardsGained: 30,
-      riftShardsGained: 60,
+      xpGained: 30,
+      salvageShardsGained: 0,
+      riftShardsGained: 6,
     });
     expect(flawlessReport).toMatchObject({
       certifiedSurvivalRate: 1,
-      floorsSimulated: 5,
+      rewardEquivalentClears: 1,
+      itemRolls: 1,
       floorsAdvanced: 3,
-      xpGained: 250,
-      salvageShardsGained: 50,
-      riftShardsGained: 100,
+      xpGained: 50,
+      salvageShardsGained: 0,
+      riftShardsGained: 10,
     });
+    expect(partialReport.rewardEquivalentClears).toBeCloseTo(0.6);
     expect(partialReport.itemsKept).toBeLessThan(flawlessReport.itemsKept);
     expect(partial.streak).toBe(6);
     expect(flawless.streak).toBe(10);
@@ -109,7 +111,7 @@ describe('certified offline progress', () => {
     const state = certifiedState([0, 2, 0], 200);
     const report = computeOfflineProgress(state, 30, () => 0.5)!;
     expect(report).toMatchObject({
-      floorsSimulated: 0,
+      rewardEquivalentClears: 0,
       floorsAdvanced: 0,
       xpGained: 0,
       salvageShardsGained: 0,
@@ -128,20 +130,104 @@ describe('certified offline progress', () => {
     const legacy = btoa(JSON.stringify({ v: 1, state }));
     const imported = importSaveString(legacy);
     const report = computeOfflineProgress(imported, 100, () => 0.5)!;
-    expect(report).toMatchObject({ certifiedSurvivalRate: 1, floorsSimulated: 5 });
+    expect(report).toMatchObject({ certifiedSurvivalRate: 1, rewardEquivalentClears: 1 });
+  });
+
+  it.each([
+    ['push', 1, 36, 1800, 360, 18, 3],
+    ['push', 12, 135, 6750, 1350, 18, 3],
+    ['farm', 1, 72, 3600, 720, 36, 0],
+    ['farm', 12, 270, 13500, 2700, 36, 0],
+  ] as const)(
+    'budgets %s rewards after %i hours independently of floor advances',
+    (
+      mode,
+      hours,
+      rewardEquivalentClears,
+      xpGained,
+      riftShardsGained,
+      itemRolls,
+      floorsAdvanced,
+    ) => {
+      const state = certifiedState([0, 0, 0]);
+      state.floorMode = mode;
+      if (mode === 'farm') {
+        state.certifiedClears = state.certifiedClears.map((clear) => ({
+          ...clear,
+          mode,
+          floor: state.floor,
+        }));
+      }
+      const report = computeOfflineProgress(state, hours * 3600, () => 0.5);
+      expect(report).toMatchObject({
+        rewardEquivalentClears,
+        xpGained,
+        riftShardsGained,
+        itemRolls,
+        floorsAdvanced,
+        // The Loot Filter kept or lost every roll. Historical item salvage isn't paid again.
+        salvageShardsGained: 0,
+      });
+    },
+  );
+
+  it('credits the actual salvage produced by the Loot Filter for the budgeted item rolls', () => {
+    const state = certifiedState([0, 0, 0]);
+    state.lootFilter.tier1Unlocked = true;
+    const before = state.salvageShards;
+    const report = computeOfflineProgress(state, 3600, () => 0)!;
+    expect(report.itemsSalvaged).toBe(report.itemRolls);
+    expect(report.salvageShardsGained).toBeGreaterThan(0);
+    expect(state.salvageShards - before).toBe(report.salvageShardsGained);
+  });
+
+  it('uses the legacy drop estimate only for missing item counts and observes the time cap', () => {
+    const state = certifiedState([0, 0, 0], 300);
+    const missingCounts = state.certifiedClears.map((clear) => {
+      const { itemsDropped: _itemsDropped, ...legacyClear } = clear;
+      return legacyClear;
+    });
+    const legacy = btoa(
+      JSON.stringify({ v: 1, state: { ...state, certifiedClears: missingCounts } }),
+    );
+    const imported = importSaveString(legacy);
+    expect(computeOfflineProgress(imported, 36 * 3600, () => 0.5)).toMatchObject({
+      elapsedSeconds: 12 * 3600,
+      itemRolls: 5,
+      floorsAdvanced: 3,
+    });
+    for (const clear of state.certifiedClears) clear.itemsDropped = 0;
+    expect(computeOfflineProgress(state, 36 * 3600, () => 0.5)).toMatchObject({ itemRolls: 0 });
+  });
+
+  it('ignores malformed certified time and never applies non-finite rewards from old saves', () => {
+    const state = certifiedState([0, 0, 0]);
+    state.certifiedClears[0].durationSeconds = -20;
+    expect(computeOfflineProgress(state, 3600)).toBeNull();
+
+    state.certifiedClears[0].durationSeconds = 20;
+    for (const clear of state.certifiedClears) {
+      clear.xpGained = 1e308;
+      clear.riftShardsGained = 1e308;
+    }
+    const imported = importSaveString(exportSaveString(state));
+    expect(computeOfflineProgress(imported, 3600, () => 0.5)).toMatchObject({
+      xpGained: 0,
+      riftShardsGained: 0,
+    });
   });
 
   it('caps offline advancement at three floors past live certification across repeated windows', () => {
     const state = certifiedState([0, 0, 0], 4);
     const firstReport = computeOfflineProgress(state, 12 * 3600, () => 0.5)!;
-    expect(firstReport).toMatchObject({ floorsSimulated: 10800, floorsAdvanced: 3 });
+    expect(firstReport).toMatchObject({ rewardEquivalentClears: 675, floorsAdvanced: 3 });
     expect(state.floor).toBe(11);
     expect(state.maxFloorThisSeason).toBe(11);
     expect(state.highestFloorEver).toBe(11);
 
     const reloaded = importSaveString(exportSaveString(state));
     const secondReport = computeOfflineProgress(reloaded, 12 * 3600, () => 0.5)!;
-    expect(secondReport).toMatchObject({ floorsSimulated: 10800, floorsAdvanced: 0 });
+    expect(secondReport).toMatchObject({ rewardEquivalentClears: 675, floorsAdvanced: 0 });
     expect(reloaded.floor).toBe(11);
   });
 });

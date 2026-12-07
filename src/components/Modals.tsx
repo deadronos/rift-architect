@@ -210,8 +210,10 @@ export const OfflineProgressModal: React.FC = () => {
 
       <div className="grid grid-cols-2 gap-2.5 font-mono text-xs">
         <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-          <div className="text-slate-400 text-[10px]">FARMING CLEARS</div>
-          <div className="text-amber-300 text-sm font-bold">{report.floorsSimulated}</div>
+          <div className="text-slate-400 text-[10px]">XP-EQUIVALENT CLEARS</div>
+          <div className="text-amber-300 text-sm font-bold">
+            {report.rewardEquivalentClears.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          </div>
         </div>
         <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
           <div className="text-slate-400 text-[10px]">XP GAINED</div>
@@ -236,7 +238,7 @@ export const OfflineProgressModal: React.FC = () => {
       </div>
       <div className="text-xs text-slate-400 space-y-1">
         <div>
-          Loot Filter processed drops:{' '}
+          Loot Filter processed {report.itemRolls} drops:{' '}
           <strong className="text-slate-200">{report.itemsKept} kept</strong>,{' '}
           <strong className="text-slate-200">{report.itemsSalvaged} auto-salvaged</strong>
           {report.uniquesQueued > 0 && (
