@@ -4,3 +4,6 @@ dist
 *.log
 .env
 .env.local
+
+# TypeScript build metadata
+*.tsbuildinfo

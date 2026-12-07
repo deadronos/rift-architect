@@ -153,22 +153,22 @@ function hydrateSave(state: Partial<GameState>): GameState {
     ...state,
     paragonRanks: {
       ...defaults.paragonRanks,
-      ...(state.paragonRanks ?? {}),
+      ...state.paragonRanks,
     },
     equipment: {
       ...defaults.equipment,
-      ...(state.equipment ?? {}),
+      ...state.equipment,
     },
     lootFilter: {
       ...defaults.lootFilter,
-      ...(state.lootFilter ?? {}),
+      ...state.lootFilter,
       autoSalvageRarities: {
         ...defaults.lootFilter.autoSalvageRarities,
-        ...(state.lootFilter?.autoSalvageRarities ?? {}),
+        ...state.lootFilter?.autoSalvageRarities,
       },
       weights: {
         ...defaults.lootFilter.weights,
-        ...(state.lootFilter?.weights ?? {}),
+        ...state.lootFilter?.weights,
       },
     },
   };
