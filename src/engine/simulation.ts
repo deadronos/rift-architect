@@ -1248,9 +1248,11 @@ export function computeOfflineProgress(
   // Repeated farming drives rewards. Pushing harder floors costs progressively more time.
   const certifiedFloor = Math.max(...clears.map((clear) => clear.floor));
   const certifiedHp = monsterHpForFloor(certifiedFloor);
+  // Require new live evidence before extrapolating more than three unobserved clears.
+  const highestProjectedClear = certifiedFloor + 3;
   let remainingSeconds = effectiveSeconds;
   let floorsAdvanced = 0;
-  while (floorsAdvanced < floorsSimulated) {
+  while (floorsAdvanced < floorsSimulated && state.floor + floorsAdvanced <= highestProjectedClear) {
     const nextFloorHp = monsterHpForFloor(state.floor + floorsAdvanced);
     const clearSeconds = rate.averageSeconds * Math.max(1, nextFloorHp / certifiedHp);
     if (!Number.isFinite(clearSeconds) || clearSeconds > remainingSeconds) break;

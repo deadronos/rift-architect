@@ -131,12 +131,17 @@ describe('certified offline progress', () => {
     expect(report).toMatchObject({ certifiedSurvivalRate: 1, floorsSimulated: 5 });
   });
 
-  it('keeps projected floor growth below exponential HP overflow after 12 hours', () => {
+  it('caps offline advancement at three floors past live certification across repeated windows', () => {
     const state = certifiedState([0, 0, 0], 4);
-    const report = computeOfflineProgress(state, 12 * 3600, () => 0.5)!;
-    expect(report.floorsSimulated).toBe(10800);
-    expect(state.floor).toBeGreaterThan(8);
-    expect(state.floor).toBeLessThan(80);
-    expect(createSimWorld(state, () => 0.5).enemies.every((enemy) => Number.isFinite(enemy.hp))).toBe(true);
+    const firstReport = computeOfflineProgress(state, 12 * 3600, () => 0.5)!;
+    expect(firstReport).toMatchObject({ floorsSimulated: 10800, floorsAdvanced: 3 });
+    expect(state.floor).toBe(11);
+    expect(state.maxFloorThisSeason).toBe(11);
+    expect(state.highestFloorEver).toBe(11);
+
+    const reloaded = importSaveString(exportSaveString(state));
+    const secondReport = computeOfflineProgress(reloaded, 12 * 3600, () => 0.5)!;
+    expect(secondReport).toMatchObject({ floorsSimulated: 10800, floorsAdvanced: 0 });
+    expect(reloaded.floor).toBe(11);
   });
 });
