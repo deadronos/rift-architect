@@ -248,11 +248,18 @@ export function xpRequiredForLevel(level: number): number {
   return Math.round(90 * Math.pow(1.26, Math.max(0, level - 1)));
 }
 
+function monsterGrowth(floor: number, earlyGrowth: number, midGrowth: number): number {
+  const steps = Math.max(0, floor - 1);
+  const earlySteps = Math.min(steps, 19);
+  const midSteps = Math.min(steps - earlySteps, 30);
+  const lateSteps = steps - earlySteps - midSteps;
+  return earlyGrowth ** (earlySteps + lateSteps) * midGrowth ** midSteps;
+}
+
 export function monsterHpForFloor(floor: number): number {
-  // Exponential scaling per spec: 1.18^Floor
-  return Math.round(45 * Math.pow(1.18, Math.max(1, floor) - 1));
+  return Math.round(45 * monsterGrowth(floor, 1.18, 1.105));
 }
 
 export function monsterDamageForFloor(floor: number): number {
-  return Math.round(8 * Math.pow(1.135, Math.max(1, floor) - 1));
+  return Math.round(8 * monsterGrowth(floor, 1.135, 1.065));
 }
