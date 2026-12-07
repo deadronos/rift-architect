@@ -61,11 +61,15 @@ let pendingMutations = loaded?.pendingMutations ?? [];
 let nextRequestId = pendingMutations.reduce((id, mutation) => Math.max(id, mutation.mutationId), 0) + 1;
 const saveRequests = new Map<number, SaveRequest>();
 
+function sendMutation(active: SimulationConnection, mutation: SavedMutation) {
+  pendingMutations.push(mutation);
+  writeCheckpoint();
+  active.send(mutation);
+}
+
 function sendAction(...action: PlayerAction) {
   if (!connection) return;
-  const mutation: SavedMutation = { type: 'action', mutationId: nextRequestId++, action };
-  pendingMutations.push(mutation);
-  connection.send(mutation);
+  sendMutation(connection, { type: 'action', mutationId: nextRequestId++, action });
 }
 
 function replaceSave(encoded?: string): Promise<SaveImportResult> {
@@ -74,9 +78,7 @@ function replaceSave(encoded?: string): Promise<SaveImportResult> {
   return new Promise((resolve) => {
     const requestId = nextRequestId++;
     saveRequests.set(requestId, { type: 'replace', resolve });
-    const mutation: SavedMutation = { type: 'replace', mutationId: requestId, encoded };
-    pendingMutations.push(mutation);
-    active.send(mutation);
+    sendMutation(active, { type: 'replace', mutationId: requestId, encoded });
   });
 }
 
