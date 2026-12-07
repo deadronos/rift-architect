@@ -83,6 +83,31 @@ export function exportSaveString(state: GameState, savedAt = Date.now()): string
   return toBase64(bytes);
 }
 
+function isValidSaveState(state: Partial<GameState> | undefined): state is Partial<GameState> {
+  if (
+    !state ||
+    typeof state.floor !== 'number' ||
+    !Number.isSafeInteger(state.floor) ||
+    state.floor < 1
+  ) {
+    return false;
+  }
+
+  if (state.xpToNext !== undefined && (!Number.isFinite(state.xpToNext) || state.xpToNext <= 0)) {
+    return false;
+  }
+
+  const collections = [
+    state.inventory,
+    state.gambits,
+    state.activeRiftMods,
+    state.certifiedClears,
+    state.log,
+    state.lootFilter?.tier2Rules,
+  ];
+  return collections.every((value) => value === undefined || Array.isArray(value));
+}
+
 export function importSaveString(encoded: string): GameState {
   let parsed: { v?: number; state?: Partial<GameState> } | null;
   try {
@@ -90,7 +115,7 @@ export function importSaveString(encoded: string): GameState {
   } catch {
     throw new Error(INVALID_SAVE);
   }
-  if (!parsed || !parsed.state || typeof parsed.state.floor !== 'number') {
+  if (!parsed || !isValidSaveState(parsed.state)) {
     throw new Error(INVALID_SAVE);
   }
 

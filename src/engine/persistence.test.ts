@@ -6,7 +6,7 @@ import { createInitialGameState } from './simulation';
 const STORAGE_KEY = 'rift_architect_save_v1';
 const savedAt = 1_767_225_600_000;
 
-function legacySave(state: ReturnType<typeof createInitialGameState>): string {
+function legacySave(state: { lastSavedAt: number }): string {
   const json = JSON.stringify({ v: 1, savedAt: state.lastSavedAt, state });
   return btoa(Array.from(new TextEncoder().encode(json), (byte) => String.fromCharCode(byte)).join(''));
 }
@@ -81,6 +81,18 @@ describe('Save persistence', () => {
     const stored = entries.get(STORAGE_KEY)!;
     expect(stored.length).toBeLessThan(legacySave(state).length / 2);
     expect(loadFromLocalStorage()).toEqual({ state, elapsedSeconds: 5 });
+  });
+
+  it('rejects invalid game data inside otherwise well-formed legacy JSON', () => {
+    const state = createInitialGameState();
+
+    for (const invalidState of [
+      { ...state, floor: 0 },
+      { ...state, inventory: null },
+      { ...state, xpToNext: 0 },
+    ]) {
+      expect(() => importSaveString(legacySave(invalidState))).toThrow('Invalid Rift Architect save string');
+    }
   });
 
   it('rejects malformed, truncated and checksum-damaged saves', () => {
