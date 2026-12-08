@@ -10,6 +10,7 @@ import { getMaxFilterRules } from '../../engine/stats';
 import { AutoEquipWeights, EquipmentSlot, StatKey } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 import { AutoSalvageGuidance } from './AutoSalvageGuidance';
+import { LootDryRun } from './LootDryRun';
 
 const STAT_KEYS = Object.keys(STAT_META) as StatKey[];
 
@@ -80,6 +81,7 @@ export const LootFilterTab: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col gap-4 overflow-y-auto pr-1">
+      <LootDryRun state={gameState} />
       {/* Tier 1: Auto-Salvage by Rarity */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
         <div className="flex items-center justify-between mb-2">
@@ -158,7 +160,8 @@ export const LootFilterTab: React.FC = () => {
           )}
         </div>
         <p className="text-xs text-slate-400 mb-3">
-          Override Tier 1 auto-salvage when an item rolls desirable stats (e.g.,{' '}
+          Override Tier 1 auto-salvage when an item rolls desirable stats, unless Tier 3 already
+          equips it (e.g.,{' '}
           <span className="text-slate-200">
             Keep Rare+ IF Attack Speed ≥ 12% AND Crit Chance ≥ 5%
           </span>

@@ -73,6 +73,12 @@ export const TelemetryAndLog: React.FC = () => {
         </span>
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1 font-mono text-[11px]">
+        {gameState.totalItemsLost > 0 && (
+          <p className="text-amber-200">
+            {gameState.totalItemsLost.toLocaleString()}{' '}
+            {gameState.totalItemsLost === 1 ? 'item' : 'items'} lost to full bag
+          </p>
+        )}
         {gameState.lastDeath && <LastDeathCard recap={gameState.lastDeath} />}
 
         {gameState.log.map((entry) => {

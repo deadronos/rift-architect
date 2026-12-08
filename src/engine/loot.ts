@@ -7,12 +7,14 @@ import {
   UNIQUE_CLAIM_OVERFLOW_CAPACITY,
   UNIQUE_TEMPLATES,
 } from './data';
+import { rememberLootDrop } from './lootHistory';
 import { computeItemScore, getItemStatValue } from './stats';
 import {
   Affix,
   EquipmentSlot,
   GameState,
   Item,
+  LootDropOutcome,
   LootFilterConfig,
   Rarity,
   StatFilterRule,
@@ -276,10 +278,46 @@ export function hasValidTier2RuleOptions({ slot, operator }: Partial<StatFilterR
   );
 }
 
-export type FilterDecision =
-  | { action: 'auto_equip'; reason: string }
-  | { action: 'keep'; reason: string; matchedRule?: { id: string; number: number } }
-  | { action: 'salvage'; reason: string };
+interface FilterDecisionDetails {
+  reason: string;
+  overridden?: string[];
+}
+
+export type FilterDecision = FilterDecisionDetails &
+  (
+    | { action: 'auto_equip' }
+    | { action: 'keep'; matchedRule?: { id: string; number: number } }
+    | { action: 'salvage' }
+  );
+
+function getTier2Keep(
+  item: Item,
+  filter: LootFilterConfig,
+): (FilterDecision & { action: 'keep' }) | undefined {
+  if (!filter.tier2Unlocked) return;
+  for (const [index, rule] of filter.tier2Rules.entries()) {
+    if (rarityIndex(item.rarity) < rarityIndex(rule.minRarity)) continue;
+    if (rule.slot != null && item.slot !== rule.slot) continue;
+
+    const pass1 = getItemStatValue(item, rule.stat1) >= rule.minVal1;
+    const operator = rule.operator ?? 'and';
+    if (rule.useSecondStat) {
+      const pass2 = getItemStatValue(item, rule.stat2) >= rule.minVal2;
+      if (!(operator === 'or' ? pass1 || pass2 : pass1 && pass2)) continue;
+    } else if (!pass1) continue;
+
+    const number = index + 1;
+    const firstClause = `${STAT_META[rule.stat1].short} ≥ ${rule.minVal1}`;
+    const clauses = rule.useSecondStat
+      ? `${firstClause} ${operator.toUpperCase()} ${STAT_META[rule.stat2].short} ≥ ${rule.minVal2}`
+      : firstClause;
+    return {
+      action: 'keep',
+      reason: `Matched Tier 2 rule ${number} (${clauses})`,
+      matchedRule: { id: rule.id, number },
+    };
+  }
+}
 
 export function evaluateLootFilter(
   item: Item,
@@ -287,120 +325,141 @@ export function evaluateLootFilter(
   equipment: GameState['equipment'],
   heroLevel: number,
 ): FilterDecision {
-  // Unique items are ALWAYS kept manually and NEVER auto-equipped or auto-salvaged
   if (item.rarity === 'unique') {
     return { action: 'keep', reason: 'Unique items always kept for manual build-crafting' };
   }
 
-  // Tier 3: Auto-equip scoring via user-defined stat weights
+  const tier2 = getTier2Keep(item, filter);
+  const tier1 =
+    filter.tier1Unlocked &&
+    Object.hasOwn(filter.autoSalvageRarities, item.rarity) &&
+    filter.autoSalvageRarities[item.rarity]
+      ? `Tier 1 auto-salvage (${item.rarity})`
+      : undefined;
+
+  // Preserve the actual priority: an eligible upgrade is equipped before keep rules.
   if (filter.tier3Unlocked && filter.tier3AutoEquipEnabled && heroLevel >= item.requiredLevel) {
     const equipped = equipment[item.slot];
-    // Never replace a Unique or Heirloom automatically!
     if (!equipped || (equipped.rarity !== 'unique' && !equipped.isHeirloom)) {
       const newScore = computeItemScore(item, filter.weights);
       const curScore = equipped ? computeItemScore(equipped, filter.weights) : -1;
       if (newScore > curScore) {
+        const overridden = [tier2?.reason, tier1].filter((reason) => reason !== undefined);
         return {
           action: 'auto_equip',
           reason: `Score ${newScore} > ${curScore < 0 ? 'Empty' : curScore}`,
+          ...(overridden.length > 0 && { overridden }),
         };
       }
     }
   }
 
-  // Tier 2: Stat-based keep exceptions
-  if (filter.tier2Unlocked) {
-    for (const [index, rule] of filter.tier2Rules.entries()) {
-      if (rarityIndex(item.rarity) < rarityIndex(rule.minRarity)) continue;
-      if (rule.slot != null && item.slot !== rule.slot) continue;
-
-      const pass1 = getItemStatValue(item, rule.stat1) >= rule.minVal1;
-      const operator = rule.operator ?? 'and';
-      if (rule.useSecondStat) {
-        const pass2 = getItemStatValue(item, rule.stat2) >= rule.minVal2;
-        const passes = operator === 'or' ? pass1 || pass2 : pass1 && pass2;
-        if (!passes) continue;
-      } else if (!pass1) {
-        continue;
-      }
-
-      const number = index + 1;
-      const firstClause = `${STAT_META[rule.stat1].short} ≥ ${rule.minVal1}`;
-      const clauses = rule.useSecondStat
-        ? `${firstClause} ${operator.toUpperCase()} ${STAT_META[rule.stat2].short} ≥ ${rule.minVal2}`
-        : firstClause;
-      return {
-        action: 'keep',
-        reason: `Matched Tier 2 rule ${number} (${clauses})`,
-        matchedRule: { id: rule.id, number },
-      };
-    }
-  }
-
-  // Tier 1: Auto-salvage by rarity
-  if (filter.tier1Unlocked) {
-    if (
-      (item.rarity === 'common' && filter.autoSalvageRarities.common) ||
-      (item.rarity === 'magic' && filter.autoSalvageRarities.magic) ||
-      (item.rarity === 'rare' && filter.autoSalvageRarities.rare) ||
-      (item.rarity === 'epic' && filter.autoSalvageRarities.epic)
-    ) {
-      return { action: 'salvage', reason: `Tier 1 auto-salvage (${item.rarity})` };
-    }
-  }
-
+  if (tier2) return tier1 ? { ...tier2, overridden: [tier1] } : tier2;
+  if (tier1) return { action: 'salvage', reason: tier1 };
   return { action: 'keep', reason: 'Passed loot filter' };
 }
 
-export function processDroppedItem(
-  state: GameState,
-  item: Item,
-): { outcome: 'equipped' | 'kept' | 'queued_overflow' | 'salvaged' | 'lost'; salvageGain: number } {
+interface LootPickupResult {
+  outcome: LootDropOutcome;
+  salvageGain: number;
+}
+
+interface LootPickupPlan extends LootPickupResult {
+  decision: FilterDecision;
+  capacityReason?: string;
+  displaced?: {
+    item: Item;
+    action: 'keep' | 'salvage';
+    reason: string;
+    overridden?: string[];
+  };
+}
+
+type DropContext = Pick<
+  GameState,
+  'lootFilter' | 'equipment' | 'level' | 'inventory' | 'uniqueClaimOverflow'
+>;
+
+// The preview and real commit use exactly the same decisions, including capacity
+// and the treatment of the replaced item. A plan alone changes no game state.
+export function planLootPickup(state: DropContext, item: Item): LootPickupPlan {
   const decision = evaluateLootFilter(item, state.lootFilter, state.equipment, state.level);
+  const full = state.inventory.length >= INVENTORY_CAPACITY;
 
   if (decision.action === 'salvage') {
-    const gain = getSalvageValue(item);
-    state.salvageShards += gain;
-    state.totalItemsSalvaged += 1;
-    return { outcome: 'salvaged', salvageGain: gain };
+    return { decision, outcome: 'salvaged', salvageGain: getSalvageValue(item) };
   }
 
   if (decision.action === 'auto_equip') {
     const previous = state.equipment[item.slot];
-    state.equipment[item.slot] = item;
-    if (previous) {
-      // Salvage replaced item automatically if inventory full or Tier 1 would salvage it
-      const prevDecision = evaluateLootFilter(
-        previous,
-        state.lootFilter,
-        state.equipment,
-        state.level,
-      );
-      if (prevDecision.action === 'salvage' || state.inventory.length >= INVENTORY_CAPACITY) {
-        const gain = getSalvageValue(previous);
-        state.salvageShards += gain;
-        state.totalItemsSalvaged += 1;
-        return { outcome: 'equipped', salvageGain: gain };
-      } else {
-        state.inventory.push(previous);
-      }
-    }
-    return { outcome: 'equipped', salvageGain: 0 };
+    if (!previous) return { decision, outcome: 'equipped', salvageGain: 0 };
+
+    // Score against the replacement, just as a live equip would. The displaced
+    // item can match a keep rule, but still salvages if the bag is full.
+    const recheck = evaluateLootFilter(
+      previous,
+      state.lootFilter,
+      { ...state.equipment, [item.slot]: item },
+      state.level,
+    );
+    const salvaged = recheck.action === 'salvage' || full;
+    const displaced: NonNullable<LootPickupPlan['displaced']> = {
+      item: previous,
+      action: salvaged ? 'salvage' : 'keep',
+      reason:
+        full && recheck.action !== 'salvage' ? 'No space for the displaced item' : recheck.reason,
+      overridden:
+        full && recheck.action === 'keep' && recheck.matchedRule
+          ? [recheck.reason, ...(recheck.overridden ?? [])]
+          : recheck.overridden,
+    };
+    return {
+      decision,
+      outcome: 'equipped',
+      salvageGain: salvaged ? getSalvageValue(previous) : 0,
+      displaced,
+    };
   }
 
-  // Keep in inventory (30 slots max; Uniques overflow into bounded claim queue, others lost)
-  if (state.inventory.length >= INVENTORY_CAPACITY) {
-    if (item.rarity === 'unique') {
-      if (state.uniqueClaimOverflow.length < UNIQUE_CLAIM_OVERFLOW_CAPACITY) {
-        state.uniqueClaimOverflow.push(item);
-        return { outcome: 'queued_overflow', salvageGain: 0 };
-      }
-      return { outcome: 'lost', salvageGain: 0 };
-    }
-    return { outcome: 'lost', salvageGain: 0 };
+  if (!full) return { decision, outcome: 'kept', salvageGain: 0 };
+  if (
+    item.rarity === 'unique' &&
+    state.uniqueClaimOverflow.length < UNIQUE_CLAIM_OVERFLOW_CAPACITY
+  ) {
+    return {
+      decision,
+      outcome: 'queued_overflow',
+      salvageGain: 0,
+      capacityReason: 'Bag full; claim it from Unique Overflow',
+    };
   }
-  state.inventory.push(item);
-  return { outcome: 'kept', salvageGain: 0 };
+  return {
+    decision,
+    outcome: 'lost',
+    salvageGain: 0,
+    capacityReason:
+      item.rarity === 'unique' ? 'Bag and Unique Overflow both full' : 'No space in bag',
+  };
+}
+
+export function processDroppedItem(state: GameState, item: Item): LootPickupResult {
+  const { outcome, salvageGain, displaced } = planLootPickup(state, item);
+  if (outcome === 'equipped') {
+    state.equipment[item.slot] = item;
+    if (displaced?.action === 'keep') state.inventory.push(displaced.item);
+  } else if (outcome === 'kept') {
+    state.inventory.push(item);
+  } else if (outcome === 'queued_overflow') {
+    state.uniqueClaimOverflow.push(item);
+  } else if (outcome === 'lost') {
+    state.totalItemsLost = Math.min(Number.MAX_SAFE_INTEGER, state.totalItemsLost + 1);
+  }
+  if (outcome === 'salvaged' || displaced?.action === 'salvage') {
+    state.totalItemsSalvaged += 1;
+    state.salvageShards += salvageGain;
+  }
+  rememberLootDrop(state, item, outcome);
+  return { outcome, salvageGain };
 }
 
 export function reforgeItem(item: Item, rng = Math.random, lockedAffix?: Affix): Item {

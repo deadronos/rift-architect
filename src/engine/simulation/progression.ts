@@ -134,6 +134,8 @@ export function createInitialGameState(): GameState {
     totalDeaths: 0,
     lastDeath: null,
     totalItemsSalvaged: 0,
+    totalItemsLost: 0,
+    recentLootDrops: [],
     firstRunGuidance: createDefaultFirstRunGuidance(),
   };
 }

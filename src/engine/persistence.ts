@@ -11,6 +11,7 @@ import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
 import { parseGambitCondition } from './gambitConditions';
 import { hasValidTier2RuleOptions } from './loot';
+import { hydrateRecentLootDrops } from './lootHistory';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
 import type { ClearedFloorRange, GameState, Item } from './types';
@@ -314,6 +315,13 @@ function hydrateSave(state: Partial<GameState>): GameState {
     const condition = parseGambitCondition(slot.condition);
     return condition ? { ...slot, condition } : slot;
   });
+  hydrated.recentLootDrops = hydrateRecentLootDrops(state.recentLootDrops);
+  hydrated.totalItemsLost =
+    typeof state.totalItemsLost === 'number' &&
+    Number.isSafeInteger(state.totalItemsLost) &&
+    state.totalItemsLost >= 0
+      ? state.totalItemsLost
+      : 0;
   hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
   hydrated.pushFarmGuidance = {
     dismissedFirstUnlock: Boolean(state.pushFarmGuidance?.dismissedFirstUnlock),

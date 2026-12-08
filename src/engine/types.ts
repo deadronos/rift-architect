@@ -43,6 +43,13 @@ export interface Item {
   isHeirloom?: boolean;
 }
 
+export type LootDropOutcome = 'equipped' | 'kept' | 'queued_overflow' | 'salvaged' | 'lost';
+
+export interface RecentLootDrop {
+  item: Item;
+  outcome: LootDropOutcome;
+}
+
 export type SkillId =
   | 'health_potion'
   | 'whirlwind'
@@ -394,5 +401,7 @@ export interface GameState {
   totalDeaths: number;
   lastDeath: DeathRecap | null;
   totalItemsSalvaged: number;
+  totalItemsLost: number;
+  recentLootDrops: RecentLootDrop[];
   firstRunGuidance: FirstRunGuidanceState;
 }
