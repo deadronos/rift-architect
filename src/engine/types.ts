@@ -328,6 +328,7 @@ export interface GameState {
   heirloomItem: Item | null;
   gambits: GambitSlot[];
   lootFilter: LootFilterConfig;
+  autoSalvageGuidanceDismissed: boolean;
   activeRiftMods: RiftModifierId[];
   queuedRiftMods: RiftModifierId[];
   certifiedClears: FloorClearRecord[];

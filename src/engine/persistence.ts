@@ -107,6 +107,13 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     return false;
   }
 
+  if (
+    state.autoSalvageGuidanceDismissed !== undefined &&
+    typeof state.autoSalvageGuidanceDismissed !== 'boolean'
+  ) {
+    return false;
+  }
+
   if (state.clearedFloorRanges !== undefined) {
     if (!Array.isArray(state.clearedFloorRanges)) return false;
     let previousEnd = -1;
@@ -208,6 +215,7 @@ function hydrateSave(state: Partial<GameState>): GameState {
       Object.hasOwn(RIFT_MODIFIERS, id) &&
       !hydrated.activeRiftMods.includes(id),
   );
+  hydrated.autoSalvageGuidanceDismissed = Boolean(state.autoSalvageGuidanceDismissed);
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
   return hydrated;

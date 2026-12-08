@@ -9,6 +9,7 @@ import {
 import { getMaxFilterRules } from '../../engine/stats';
 import { AutoEquipWeights, EquipmentSlot, StatKey } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
+import { AutoSalvageGuidance } from './AutoSalvageGuidance';
 
 const STAT_KEYS = Object.keys(STAT_META) as StatKey[];
 
@@ -129,6 +130,8 @@ export const LootFilterTab: React.FC = () => {
             );
           })}
         </div>
+
+        <AutoSalvageGuidance variant="panel" />
       </div>
 
       {/* Tier 2: Stat-Based Exceptions */}
