@@ -5,6 +5,7 @@ import {
   TICK_SECONDS,
   UNIQUE_CLAIM_OVERFLOW_CAPACITY,
 } from '../data';
+import { markFirstBossDefeated } from '../firstRunGuidance';
 import { isClearedFloor, recordClearedFloor } from '../floorProgress';
 import { processDroppedItem } from '../loot';
 import { recordFarmModeChosen } from '../pushFarmGuidance';
@@ -318,6 +319,7 @@ export function advanceFloor(state: GameState, world: SimWorld, rng: () => numbe
   const durationSeconds = durationTicks * TICK_SECONDS;
   collectGroundLoot(state, world);
   recordClearedFloor(state);
+  markFirstBossDefeated(state);
 
   const modeClears = state.certifiedClears.filter(
     (clear) => (clear.mode ?? 'push') === state.floorMode,

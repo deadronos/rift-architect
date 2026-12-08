@@ -311,6 +311,15 @@ export interface PushFarmGuidanceState {
   hasChosenFarmMode: boolean;
 }
 
+export interface FirstRunGuidanceState {
+  dismissed: boolean;
+  firstBossDefeated: boolean;
+  editedGambitId: string | null;
+  editedAtTick: number | null;
+  editedRuleFiredAtTick: number | null;
+  editedRuleFireCount: number;
+}
+
 export interface GameState {
   tick: number;
   season: number;
@@ -335,6 +344,7 @@ export interface GameState {
   heirloomItem: Item | null;
   gambits: GambitSlot[];
   lootFilter: LootFilterConfig;
+  autoSalvageGuidanceDismissed: boolean;
   activeRiftMods: RiftModifierId[];
   queuedRiftMods: RiftModifierId[];
   certifiedClears: FloorClearRecord[];
@@ -349,4 +359,5 @@ export interface GameState {
   totalKills: number;
   totalDeaths: number;
   totalItemsSalvaged: number;
+  firstRunGuidance: FirstRunGuidanceState;
 }

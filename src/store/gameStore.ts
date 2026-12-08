@@ -162,6 +162,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   removeGambit: (id) => sendAction('removeGambit', id),
   unlockFilterTier: (tier) => sendAction('unlockFilterTier', tier),
   toggleAutoSalvageRarity: (rarity) => sendAction('toggleAutoSalvageRarity', rarity),
+  dismissAutoSalvageGuidance: () => sendAction('dismissAutoSalvageGuidance'),
+  applyAutoSalvageRules: (rarities, unlockTier1) => {
+    if (unlockTier1 === undefined) sendAction('applyAutoSalvageRules', rarities);
+    else sendAction('applyAutoSalvageRules', rarities, unlockTier1);
+  },
   addTier2Rule: () => sendAction('addTier2Rule'),
   updateTier2Rule: (id, patch) => sendAction('updateTier2Rule', id, patch),
   removeTier2Rule: (id) => sendAction('removeTier2Rule', id),
@@ -175,6 +180,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   activateRiftMod: (modId) => sendAction('activateRiftMod', modId),
   buyParagonNode: (nodeId) => sendAction('buyParagonNode', nodeId),
   performPrestige: (nextClass) => sendAction('performPrestige', nextClass),
+  dismissFirstRunGuidance: () => sendAction('dismissFirstRunGuidance'),
   getExportString: () => {
     const active = connection;
     if (!active || !ownership?.isActiveWriter()) {

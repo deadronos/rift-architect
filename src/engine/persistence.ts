@@ -1,5 +1,6 @@
 import { unzlibSync, zlibSync } from 'fflate';
 import { RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
@@ -107,6 +108,13 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     return false;
   }
 
+  if (
+    state.autoSalvageGuidanceDismissed !== undefined &&
+    typeof state.autoSalvageGuidanceDismissed !== 'boolean'
+  ) {
+    return false;
+  }
+
   if (state.clearedFloorRanges !== undefined) {
     if (!Array.isArray(state.clearedFloorRanges)) return false;
     let previousEnd = -1;
@@ -146,6 +154,14 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     return false;
   }
   if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
+  if (
+    state.firstRunGuidance !== undefined &&
+    (!state.firstRunGuidance ||
+      typeof state.firstRunGuidance !== 'object' ||
+      Array.isArray(state.firstRunGuidance))
+  ) {
+    return false;
+  }
   return (
     state.lootFilter?.tier2Rules?.every(
       (rule) =>
@@ -216,8 +232,10 @@ function hydrateSave(state: Partial<GameState>): GameState {
       Object.hasOwn(RIFT_MODIFIERS, id) &&
       !hydrated.activeRiftMods.includes(id),
   );
+  hydrated.autoSalvageGuidanceDismissed = Boolean(state.autoSalvageGuidanceDismissed);
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
+  hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
   hydrated.pushFarmGuidance = {
     dismissedFirstUnlock: Boolean(state.pushFarmGuidance?.dismissedFirstUnlock),
     dismissedRepeatedDeaths: Boolean(state.pushFarmGuidance?.dismissedRepeatedDeaths),

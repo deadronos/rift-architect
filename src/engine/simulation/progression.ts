@@ -1,4 +1,5 @@
 import { PRESTIGE_UNLOCK_FLOOR } from '../data';
+import { createDefaultFirstRunGuidance } from '../firstRunGuidance';
 import { generateItem } from '../loot';
 import { createDefaultPushFarmGuidanceState } from '../pushFarmGuidance';
 import { computeParagonYield, xpRequiredForLevel } from '../stats';
@@ -110,6 +111,7 @@ export function createInitialGameState(): GameState {
         skillLevel: 18.0,
       },
     },
+    autoSalvageGuidanceDismissed: false,
     activeRiftMods: [],
     queuedRiftMods: [],
     certifiedClears: [],
@@ -131,6 +133,7 @@ export function createInitialGameState(): GameState {
     totalKills: 0,
     totalDeaths: 0,
     totalItemsSalvaged: 0,
+    firstRunGuidance: createDefaultFirstRunGuidance(),
   };
 }
 

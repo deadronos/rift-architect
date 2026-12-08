@@ -1,12 +1,19 @@
 import {
   CRAFTING_COSTS,
   EQUIPMENT_SLOTS,
+  GAMBIT_CONDITIONS,
   INVENTORY_CAPACITY,
   LOOT_FILTER_UNLOCK_COSTS,
   PARAGON_NODES,
   RIFT_MODIFIERS,
+  SKILLS,
   STAT_META,
 } from './data';
+import { isValidAutoSalvageRarities } from './autoSalvageGuidance';
+import {
+  clearGambitEditGuidanceIfRemoved,
+  recordGambitEditForGuidance,
+} from './firstRunGuidance';
 import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
 import { dismissPushFarmGuidanceState } from './pushFarmGuidance';
 import {
@@ -68,6 +75,11 @@ export interface PlayerActions {
   // Loot Filter
   unlockFilterTier: (tier: 1 | 2 | 3) => void;
   toggleAutoSalvageRarity: (rarity: 'common' | 'magic' | 'rare' | 'epic') => void;
+  dismissAutoSalvageGuidance: () => void;
+  applyAutoSalvageRules: (
+    rarities: GameState['lootFilter']['autoSalvageRarities'],
+    unlockTier1?: boolean,
+  ) => void;
   addTier2Rule: () => void;
   updateTier2Rule: (id: string, patch: Partial<Omit<StatFilterRule, 'id'>>) => void;
   removeTier2Rule: (id: string) => void;
@@ -82,6 +94,9 @@ export interface PlayerActions {
   // Paragon & Prestige
   buyParagonNode: (nodeId: ParagonNodeId) => void;
   performPrestige: (nextClass: HeroClassId) => void;
+
+  // First-Run Guidance
+  dismissFirstRunGuidance: () => void;
 }
 
 type ActionName = keyof PlayerActions;
@@ -275,35 +290,58 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const s = simRuntime.state;
       const maxSlots = getMaxGambitSlots(s);
       if (s.gambits.length >= maxSlots) return;
-      s.gambits.push({
+      const newSlot = {
         id: `gambit_${Date.now().toString(36)}`,
         enabled: true,
-        skillId: 'chain_lightning',
-        conditionId: 'in_combat',
+        skillId: 'chain_lightning' as const,
+        conditionId: 'in_combat' as const,
         lastTriggeredTick: -999,
-      });
+      };
+      s.gambits.push(newSlot);
+      recordGambitEditForGuidance(s, newSlot);
     },
 
     updateGambit: (id, patch) => {
       const s = simRuntime.state;
       const g = s.gambits.find((x) => x.id === id);
-      if (!g) return;
-      Object.assign(g, patch);
+      if (!g || !patch || typeof patch !== 'object' || Array.isArray(patch)) return;
+      if (patch.skillId !== undefined && !Object.hasOwn(SKILLS, patch.skillId)) return;
+      if (patch.conditionId !== undefined && !Object.hasOwn(GAMBIT_CONDITIONS, patch.conditionId))
+        return;
+      if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') return;
+
+      const changed =
+        (patch.skillId !== undefined && patch.skillId !== g.skillId) ||
+        (patch.conditionId !== undefined && patch.conditionId !== g.conditionId) ||
+        (patch.enabled !== undefined && patch.enabled !== g.enabled);
+
+      if (patch.enabled !== undefined) g.enabled = patch.enabled;
+      if (patch.skillId !== undefined) g.skillId = patch.skillId;
+      if (patch.conditionId !== undefined) g.conditionId = patch.conditionId;
+
+      if (changed) {
+        recordGambitEditForGuidance(s, g);
+      }
     },
 
     moveGambit: (id, direction) => {
       const s = simRuntime.state;
       const idx = s.gambits.findIndex((x) => x.id === id);
       const target = idx + direction;
-      if (idx === -1 || target < 0 || target >= s.gambits.length) return;
+      if ((direction !== -1 && direction !== 1) || idx === -1 || target < 0 || target >= s.gambits.length)
+        return;
       const [item] = s.gambits.splice(idx, 1);
       s.gambits.splice(target, 0, item);
+      if (item.enabled) {
+        recordGambitEditForGuidance(s, item);
+      }
     },
 
     removeGambit: (id) => {
       const s = simRuntime.state;
       if (s.gambits.length <= 1) return;
       s.gambits = s.gambits.filter((g) => g.id !== id);
+      clearGambitEditGuidanceIfRemoved(s, id);
     },
 
     unlockFilterTier: (tier) => {
@@ -343,6 +381,35 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     toggleAutoSalvageRarity: (rarity) => {
       simRuntime.state.lootFilter.autoSalvageRarities[rarity] =
         !simRuntime.state.lootFilter.autoSalvageRarities[rarity];
+    },
+
+    dismissAutoSalvageGuidance: () => {
+      simRuntime.state.autoSalvageGuidanceDismissed = true;
+    },
+
+    applyAutoSalvageRules: (rarities, unlockTier1 = false) => {
+      if (!isValidAutoSalvageRarities(rarities)) return;
+      if (typeof unlockTier1 !== 'boolean') return;
+      const s = simRuntime.state;
+      const nextRarities = {
+        common: rarities.common,
+        magic: rarities.magic,
+        rare: rarities.rare,
+        epic: rarities.epic,
+      };
+
+      if (!s.lootFilter.tier1Unlocked) {
+        if (!unlockTier1 || s.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier1) return;
+        s.salvageShards -= LOOT_FILTER_UNLOCK_COSTS.tier1;
+        s.lootFilter.tier1Unlocked = true;
+        s.lootFilter.autoSalvageRarities = nextRarities;
+        s.autoSalvageGuidanceDismissed = true;
+        pushLog(s, 'system', 'Unlocked Loot Filter Tier 1: Auto-Salvage by Rarity!');
+        return;
+      }
+
+      s.lootFilter.autoSalvageRarities = nextRarities;
+      s.autoSalvageGuidanceDismissed = true;
     },
 
     addTier2Rule: () => {
@@ -457,6 +524,10 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const res = triggerPrestige(s, nextClass);
       if (res.paragonGained <= 0) return;
       simRuntime.world = createSimWorld(s);
+    },
+
+    dismissFirstRunGuidance: () => {
+      simRuntime.state.firstRunGuidance.dismissed = true;
     },
   };
 }
