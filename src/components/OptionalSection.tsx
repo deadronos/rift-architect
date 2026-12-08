@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'r
 
 class ModuleLoadError extends Error {}
 
-export function lazySection(load: () => Promise<ComponentType>) {
+export function lazySection<Props>(load: () => Promise<ComponentType<Props>>) {
   return lazy(async () => {
     try {
       return { default: await load() };

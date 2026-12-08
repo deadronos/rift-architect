@@ -32,7 +32,7 @@ const capacity =
   portalRing.count +
   3 * barrierRing.count;
 
-export function DungeonEffects() {
+export function DungeonEffects({ reducedMotion }: { reducedMotion: boolean }) {
   const mesh = useRef<THREE.Mesh>(null);
   const batch = useMemo(() => new ColoredMeshBatch(capacity), []);
   const transform = useMemo(() => new THREE.Object3D(), []);
@@ -47,8 +47,12 @@ export function DungeonEffects() {
     const { portalPos, bossDefeated } = world.floorData;
     if (bossDefeated) {
       transform.position.set(portalPos.x, 1.26, portalPos.z - 0.22);
-      transform.rotation.set(0, Math.sin(t * 2) * 0.24, t * 1.6);
-      transform.scale.setScalar(1 + Math.sin(t * 5) * 0.08);
+      transform.rotation.set(
+        0,
+        reducedMotion ? 0 : Math.sin(t * 2) * 0.24,
+        reducedMotion ? 0 : t * 1.6,
+      );
+      transform.scale.setScalar(reducedMotion ? 1 : 1 + Math.sin(t * 5) * 0.08);
       transform.updateMatrix();
       batch.append(portalRing, transform.matrix, color.set('#80eaff'), 0.94);
     }
@@ -57,17 +61,23 @@ export function DungeonEffects() {
     for (let i = 0; i < Math.min(world.telegraphs.length, MAX_TELEGRAPHS); i++) {
       const tg = world.telegraphs[i];
       const progress = Math.min(1, (tg.elapsedTicks + alpha) / tg.durationTicks);
-      const radius = tg.radius * (0.25 + 0.75 * progress);
+      const radius = reducedMotion ? tg.radius : tg.radius * (0.25 + 0.75 * progress);
       transform.position.set(tg.x, 0.04, tg.z);
       transform.scale.set(radius, 1, radius);
       transform.updateMatrix();
-      batch.append(telegraph, transform.matrix, color.set(tg.color), 0.38);
+      // Keep the full danger area visible, with opacity indicating time to impact.
+      batch.append(
+        telegraph,
+        transform.matrix,
+        color.set(tg.color),
+        reducedMotion ? 0.28 + 0.16 * progress : 0.38,
+      );
     }
 
     for (let i = 0; i < Math.min(world.vfx.length, MAX_VFX); i++) {
       const vfx = world.vfx[i];
       const progress = 1 - vfx.ttlTicks / vfx.maxTicks;
-      const radius = vfx.radius * (0.4 + 0.65 * progress);
+      const radius = reducedMotion ? vfx.radius : vfx.radius * (0.4 + 0.65 * progress);
       transform.position.set(vfx.x, 0.16, vfx.z);
       transform.scale.set(radius, 1, radius);
       transform.updateMatrix();
@@ -90,9 +100,13 @@ export function DungeonEffects() {
       transform.updateMatrix();
       batch.append(beam, transform.matrix, color, 0.48);
 
-      transform.position.set(drop.x, 0.25 + Math.sin(t * 4 + lootCount) * 0.08, drop.z);
+      transform.position.set(
+        drop.x,
+        0.25 + (reducedMotion ? 0 : Math.sin(t * 4 + lootCount) * 0.08),
+        drop.z,
+      );
       transform.scale.setScalar(1);
-      transform.rotation.y = t * 2 + lootCount;
+      transform.rotation.y = reducedMotion ? 0 : t * 2 + lootCount;
       transform.updateMatrix();
       batch.append(projectile, transform.matrix, color);
       lootCount++;

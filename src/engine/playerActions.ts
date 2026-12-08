@@ -10,10 +10,7 @@ import {
   STAT_META,
 } from './data';
 import { isValidAutoSalvageRarities } from './autoSalvageGuidance';
-import {
-  clearGambitEditGuidanceIfRemoved,
-  recordGambitEditForGuidance,
-} from './firstRunGuidance';
+import { clearGambitEditGuidanceIfRemoved, recordGambitEditForGuidance } from './firstRunGuidance';
 import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
 import { dismissPushFarmGuidanceState } from './pushFarmGuidance';
 import {
@@ -328,7 +325,12 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const s = simRuntime.state;
       const idx = s.gambits.findIndex((x) => x.id === id);
       const target = idx + direction;
-      if ((direction !== -1 && direction !== 1) || idx === -1 || target < 0 || target >= s.gambits.length)
+      if (
+        (direction !== -1 && direction !== 1) ||
+        idx === -1 ||
+        target < 0 ||
+        target >= s.gambits.length
+      )
         return;
       const [item] = s.gambits.splice(idx, 1);
       s.gambits.splice(target, 0, item);

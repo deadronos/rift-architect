@@ -74,7 +74,9 @@ export const FirstRunGuidanceBanner: React.FC<FirstRunGuidanceBannerProps> = ({
                     : 'border-slate-800 bg-slate-950/60 text-slate-500'
               }`}
             >
-              {item.done && <CheckCircle2 className="w-3 h-3 text-emerald-400" aria-hidden="true" />}
+              {item.done && (
+                <CheckCircle2 className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+              )}
               {item.label}
             </span>
           ))}
@@ -112,7 +114,10 @@ export const FirstRunGuidanceBanner: React.FC<FirstRunGuidanceBannerProps> = ({
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs" aria-live="polite">
+      <div
+        className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+        aria-live="polite"
+      >
         {snapshot.step === 'kill_quota' && (
           <>
             <p className="text-slate-200 leading-snug">

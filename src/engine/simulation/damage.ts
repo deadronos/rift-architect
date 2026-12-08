@@ -1,3 +1,4 @@
+import { captureDeath, recordIncomingDamage } from '../deathRecap';
 import { markFirstBossDefeated } from '../firstRunGuidance';
 import { generateItem } from '../loot';
 import {
@@ -7,7 +8,7 @@ import {
   getStreakDropQtyBonus,
   xpRequiredForLevel,
 } from '../stats';
-import type { EnemyEntity, GameState } from '../types';
+import type { DeathDamageKind, EnemyEntity, GameState } from '../types';
 import { nextFloor, resetFloorOnRespawn } from './encounter';
 import { clamp, dist, MAX_DAMAGE_NUMBERS, nextEntityId, pushLog, type SimWorld } from './world';
 
@@ -32,6 +33,8 @@ export function applyDamageToHero(
   world: SimWorld,
   rawDamage: number,
   rng: () => number,
+  sourceName = 'Unknown source',
+  sourceKind: DeathDamageKind = 'unknown',
 ) {
   const hero = world.hero;
   if (hero.buffs.invulnTicks > 0) return;
@@ -46,6 +49,8 @@ export function applyDamageToHero(
     remaining -= absorbed;
   }
 
+  // Attribute only damage reaching HP, after mitigation and barrier absorption.
+  recordIncomingDamage(hero, state.tick, sourceName, sourceKind, remaining);
   hero.hp -= remaining;
   hero.lastHitTick = state.tick;
   hero.outOfCombatTicks = 0;
@@ -63,6 +68,11 @@ export function applyDamageToHero(
   }
 
   if (hero.hp <= 0) {
+    state.lastDeath = captureDeath(state, hero, {
+      name: sourceName,
+      kind: sourceKind,
+      damage: remaining,
+    });
     state.totalDeaths += 1;
     state.floorDeaths += 1;
     const lostStreak = state.streak;

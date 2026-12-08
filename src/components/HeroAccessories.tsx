@@ -153,7 +153,13 @@ function buildAccessories(heroClass: HeroClassId) {
   return { geometry: merged, swing };
 }
 
-export function HeroAccessories({ heroClass }: { heroClass: HeroClassId }) {
+export function HeroAccessories({
+  heroClass,
+  reducedMotion,
+}: {
+  heroClass: HeroClassId;
+  reducedMotion: boolean;
+}) {
   const gear = useMemo(() => buildAccessories(heroClass), [heroClass]);
   const angle = useRef(0.25);
   useEffect(() => () => gear.geometry.dispose(), [gear]);
@@ -161,8 +167,9 @@ export function HeroAccessories({ heroClass }: { heroClass: HeroClassId }) {
   useFrame(() => {
     const { tick, world } = getRenderFrame();
     const sinceAttack = tick - world.hero.lastAttackTick;
-    const target =
-      sinceAttack >= 0 && sinceAttack < 4
+    const target = reducedMotion
+      ? 0.25
+      : sinceAttack >= 0 && sinceAttack < 4
         ? -0.8 + Math.sin(((sinceAttack + getRenderAlpha()) * Math.PI) / 4) * 2.1
         : THREE.MathUtils.lerp(angle.current, 0.25, 0.2);
     if (Math.abs(target - angle.current) < 0.002) return;

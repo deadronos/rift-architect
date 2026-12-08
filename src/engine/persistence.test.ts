@@ -3,6 +3,7 @@ import { generateItem } from './loot';
 import {
   exportSaveString,
   importSaveString,
+  inspectLocalStorageSave,
   loadFromLocalStorage,
   saveToLocalStorage,
 } from './persistence';
@@ -10,6 +11,7 @@ import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
+const BACKUP_KEY = 'rift_architect_save_backup_v1';
 const savedAt = 1_767_225_600_000;
 
 function legacySave(state: { lastSavedAt: number }): string {
@@ -43,6 +45,7 @@ function installStorage() {
   vi.stubGlobal('localStorage', {
     setItem: (key: string, value: string) => entries.set(key, value),
     getItem: (key: string) => entries.get(key) ?? null,
+    removeItem: (key: string) => entries.delete(key),
   });
   return entries;
 }
@@ -101,6 +104,9 @@ describe('Save persistence', () => {
       { ...state, floor: 0 },
       { ...state, inventory: null },
       { ...state, xpToNext: 0 },
+      { ...state, heroClass: 'missing-class' },
+      { ...state, inventory: [null] },
+      { ...state, simSpeed: 0 },
     ]) {
       expect(() => importSaveString(legacySave(invalidState))).toThrow(
         'Invalid Rift Architect save string',
@@ -125,10 +131,90 @@ describe('Save persistence', () => {
     expect(importSaveString(entries.get(STORAGE_KEY)!)).toEqual(state);
 
     saveToLocalStorage({ ...state, paused: true }, savedAt);
+    expect(entries.has(BACKUP_KEY)).toBe(true);
     expect(loadFromLocalStorage()).toEqual({
       state: { ...state, paused: true },
       elapsedSeconds: 0,
     });
+  });
+
+  it('blocks autosave on corruption and makes the last good checkpoint recoverable', () => {
+    const entries = installStorage();
+    const earlier = createPopulatedSave();
+    const pending: SavedMutation[] = [{ type: 'action', mutationId: 7, action: ['togglePaused'] }];
+    expect(saveToLocalStorage(earlier, savedAt, pending).ok).toBe(true);
+    const good = entries.get(STORAGE_KEY);
+    expect(saveToLocalStorage({ ...earlier, paused: true }, savedAt + 5000).ok).toBe(true);
+    expect(entries.get(BACKUP_KEY)).toBe(good);
+
+    entries.set(STORAGE_KEY, 'unreadable original');
+    expect(saveToLocalStorage(createInitialGameState())).toEqual({ ok: false, reason: 'recovery' });
+    expect(entries.get(STORAGE_KEY)).toBe('unreadable original');
+    const read = inspectLocalStorageSave();
+    expect(read).toMatchObject({
+      kind: 'recovery',
+      raw: 'unreadable original',
+      backup: { state: earlier, pendingMutations: pending },
+    });
+    if (read.kind !== 'recovery' || !read.backup) throw new Error('Expected backup');
+    expect(
+      saveToLocalStorage(read.backup.state, savedAt, pending, { replaceDamaged: true }).ok,
+    ).toBe(true);
+    expect(entries.get(BACKUP_KEY)).toBe(good);
+    expect(loadFromLocalStorage()?.pendingMutations).toEqual(pending);
+  });
+
+  it.each([STORAGE_KEY, BACKUP_KEY])(
+    'reports quota rather than losing the primary when %s cannot be written',
+    (blocked) => {
+      const entries = installStorage();
+      const state = createPopulatedSave();
+      saveToLocalStorage(state, savedAt);
+      const original = entries.get(STORAGE_KEY);
+      vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+        if (key === blocked) throw new DOMException('Full', 'QuotaExceededError');
+        entries.set(key, value);
+      });
+
+      expect(saveToLocalStorage({ ...state, paused: true }, savedAt + 5000)).toEqual({
+        ok: false,
+        reason: 'quota',
+      });
+      expect(entries.get(STORAGE_KEY)).toBe(original);
+      if (blocked === STORAGE_KEY) expect(entries.get(BACKUP_KEY)).toBe(original);
+    },
+  );
+
+  it('clears pre-reset backups only after a fresh checkpoint is written', () => {
+    const entries = installStorage();
+    const state = createPopulatedSave();
+    saveToLocalStorage(state, savedAt);
+    saveToLocalStorage({ ...state, paused: true }, savedAt + 5000);
+    expect(entries.has(BACKUP_KEY)).toBe(true);
+    const fresh = createInitialGameState();
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    expect(saveToLocalStorage(fresh, savedAt + 10000, [], { reset: true }).ok).toBe(false);
+    expect(entries.has(BACKUP_KEY)).toBe(true);
+    write.mockRestore();
+    expect(saveToLocalStorage(fresh, savedAt + 10000, [], { reset: true }).ok).toBe(true);
+    expect(loadFromLocalStorage()?.state.floor).toBe(1);
+    expect(entries.has(BACKUP_KEY)).toBe(false);
+  });
+
+  it('distinguishes an empty slot from inaccessible storage or a missing primary with a backup', () => {
+    const entries = installStorage();
+    expect(inspectLocalStorageSave()).toEqual({ kind: 'empty' });
+    entries.set(BACKUP_KEY, exportSaveString(createInitialGameState()));
+    expect(inspectLocalStorageSave()).toMatchObject({
+      kind: 'recovery',
+      backup: { state: { floor: 1 } },
+    });
+    vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+      throw new DOMException('Denied', 'SecurityError');
+    });
+    expect(inspectLocalStorageSave()).toEqual({ kind: 'unavailable' });
   });
 
   it('rejects malformed, truncated and checksum-damaged saves', () => {

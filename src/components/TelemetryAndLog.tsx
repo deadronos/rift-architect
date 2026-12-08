@@ -2,6 +2,7 @@ import React from 'react';
 import { MAX_STREAK_STACKS } from '../engine/data';
 import { getCertifiedClearRate, getOfflineClearHistory } from '../engine/simulation';
 import { useGameStore } from '../store/gameStore';
+import { LastDeathCard } from './LastDeathCard';
 
 export const TelemetryAndLog: React.FC = () => {
   const stats = useGameStore((s) => s.stats);
@@ -72,6 +73,8 @@ export const TelemetryAndLog: React.FC = () => {
         </span>
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1 font-mono text-[11px]">
+        {gameState.lastDeath && <LastDeathCard recap={gameState.lastDeath} />}
+
         {gameState.log.map((entry) => {
           const color =
             entry.kind === 'death'

@@ -1,10 +1,5 @@
 import { isClearedFloor } from './floorProgress';
-import type {
-  FloorMode,
-  GameState,
-  PushFarmGuidanceReason,
-  PushFarmGuidanceState,
-} from './types';
+import type { FloorMode, GameState, PushFarmGuidanceReason, PushFarmGuidanceState } from './types';
 
 export const REPEATED_DEATH_THRESHOLD = 2;
 
@@ -70,9 +65,7 @@ function formatBagContext(state: GameState): string {
 function formatGambitContext(state: GameState): string {
   const potionOnLowThreshold = state.gambits.some(
     (gambit) =>
-      gambit.enabled &&
-      gambit.skillId === 'health_potion' &&
-      gambit.conditionId === 'hp_below_40',
+      gambit.enabled && gambit.skillId === 'health_potion' && gambit.conditionId === 'hp_below_40',
   );
   return potionOnLowThreshold
     ? '—for example, raising Health Potion from HP < 40% to HP < 65% or adjusting skill triggers.'

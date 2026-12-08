@@ -39,6 +39,7 @@ export function updateEnemies(state: GameState, world: SimWorld, rng: () => numb
       world.telegraphs.push({
         id: nextEntityId('aoe'),
         fromHero: false,
+        sourceName: e.name,
         x: hero.x,
         z: hero.z,
         radius: e.kind === 'boss' ? 3.2 : 2.2,
@@ -73,6 +74,7 @@ export function updateEnemies(state: GameState, world: SimWorld, rng: () => numb
         world.projectiles.push({
           id: nextEntityId('proj'),
           fromHero: false,
+          sourceName: e.name,
           x: e.x,
           z: e.z,
           prevX: e.x,
@@ -85,7 +87,7 @@ export function updateEnemies(state: GameState, world: SimWorld, rng: () => numb
           color: '#a855f7',
         });
       } else {
-        applyDamageToHero(state, world, e.damage, rng);
+        applyDamageToHero(state, world, e.damage, rng, e.name, 'melee');
         if (world.hero !== hero) return false;
       }
       e.attackCooldown = e.attackInterval;
@@ -115,7 +117,14 @@ export function updateProjectiles(state: GameState, world: SimWorld, rng: () => 
     const heroHit = p.fromHero ? Infinity : circleHitTime(p, next, hero, p.radius + HERO_RADIUS);
 
     if (heroHit < solidHit) {
-      applyDamageToHero(state, world, p.damage, rng);
+      applyDamageToHero(
+        state,
+        world,
+        p.damage,
+        rng,
+        p.sourceName ?? 'Enemy projectile',
+        'projectile',
+      );
       if (world.hero !== hero) return false;
       continue;
     }
@@ -137,7 +146,7 @@ export function updateTelegraphs(state: GameState, world: SimWorld, rng: () => n
     if (t.elapsedTicks >= t.durationTicks) {
       // Detonate!
       if (!t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.45) {
-        applyDamageToHero(state, world, t.damage, rng);
+        applyDamageToHero(state, world, t.damage, rng, t.sourceName ?? 'Enemy area attack', 'area');
         if (world.hero !== hero) return false;
       }
       continue;

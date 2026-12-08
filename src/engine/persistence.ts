@@ -1,13 +1,15 @@
 import { unzlibSync, zlibSync } from 'fflate';
-import { RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { HERO_CLASSES, RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { hydrateLastDeath } from './deathRecap';
 import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
-import type { ClearedFloorRange, GameState } from './types';
+import type { ClearedFloorRange, GameState, Item } from './types';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
+const BACKUP_KEY = 'rift_architect_save_backup_v1';
 const INVALID_SAVE = 'Invalid Rift Architect save string';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -94,12 +96,41 @@ export function exportSaveString(state: GameState, savedAt = Date.now()): string
   return encodeSave(state, savedAt, []);
 }
 
+function hasUsableItemShape(item: Item): boolean {
+  return Boolean(
+    item &&
+    typeof item.id === 'string' &&
+    typeof item.name === 'string' &&
+    Array.isArray(item.affixes) &&
+    item.affixes.every(
+      (affix) => affix && typeof affix.stat === 'string' && Number.isFinite(affix.value),
+    ),
+  );
+}
+
 function isValidSaveState(state: Partial<GameState> | undefined): state is Partial<GameState> {
   if (
     !state ||
     typeof state.floor !== 'number' ||
     !Number.isSafeInteger(state.floor) ||
     state.floor < 1
+  ) {
+    return false;
+  }
+
+  // Legacy saves may omit fields, but malformed values must not crash the app
+  // before the recovery dialog can protect the stored bytes.
+  if (
+    (state.heroClass !== undefined &&
+      (typeof state.heroClass !== 'string' || !Object.hasOwn(HERO_CLASSES, state.heroClass))) ||
+    (state.simSpeed !== undefined && ![1, 2, 4].includes(state.simSpeed)) ||
+    ![
+      state.level,
+      state.lastSavedAt,
+      state.salvageShards,
+      state.riftShards,
+      state.paragonPoints,
+    ].every((value) => value === undefined || Number.isFinite(value))
   ) {
     return false;
   }
@@ -154,6 +185,20 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     return false;
   }
   if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
+  if (
+    !(state.inventory?.every(hasUsableItemShape) ?? true) ||
+    !Object.values(state.equipment ?? {}).every(
+      (item) => item === null || hasUsableItemShape(item),
+    ) ||
+    (state.heirloomItem != null && !hasUsableItemShape(state.heirloomItem)) ||
+    !(
+      state.log?.every(
+        (entry) => entry && typeof entry.id === 'string' && typeof entry.message === 'string',
+      ) ?? true
+    )
+  ) {
+    return false;
+  }
   if (
     state.firstRunGuidance !== undefined &&
     (!state.firstRunGuidance ||
@@ -220,7 +265,7 @@ function hydrateSave(state: Partial<GameState>): GameState {
   }
   hydrated.uniqueClaimOverflow = Array.isArray(state.uniqueClaimOverflow)
     ? state.uniqueClaimOverflow
-        .filter((item) => item && typeof item === 'object' && item.rarity === 'unique')
+        .filter((item) => hasUsableItemShape(item) && item.rarity === 'unique')
         .slice(0, UNIQUE_CLAIM_OVERFLOW_CAPACITY)
     : [];
   hydrated.activeRiftMods = [...new Set(hydrated.activeRiftMods)].filter(
@@ -235,6 +280,7 @@ function hydrateSave(state: Partial<GameState>): GameState {
   hydrated.autoSalvageGuidanceDismissed = Boolean(state.autoSalvageGuidanceDismissed);
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
+  hydrated.lastDeath = hydrateLastDeath(state.lastDeath);
   hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
   hydrated.pushFarmGuidance = {
     dismissedFirstUnlock: Boolean(state.pushFarmGuidance?.dismissedFirstUnlock),
@@ -262,17 +308,66 @@ export function importSaveString(encoded: string): GameState {
   return hydrateSave(decodeSave(encoded).state);
 }
 
+type SaveFailure = 'quota' | 'unavailable' | 'serialization' | 'recovery';
+export type SaveWriteResult = { ok: true; savedAt: number } | { ok: false; reason: SaveFailure };
+
+type LoadedSave = {
+  state: GameState;
+  elapsedSeconds: number;
+  pendingMutations?: SavedMutation[];
+};
+
+export type StorageSaveRead =
+  | { kind: 'loaded'; save: LoadedSave }
+  | { kind: 'empty' }
+  | { kind: 'recovery'; raw: string | null; backup: LoadedSave | null }
+  | { kind: 'unavailable' };
+
+// Avoid decompressing our own previously verified writes on each checkpoint.
+let knownGoodPrimary: string | undefined;
+
 export function saveToLocalStorage(
   state: GameState,
   savedAt = Date.now(),
   pendingMutations: SavedMutation[] = [],
-): void {
+  { replaceDamaged = false, reset = false } = {},
+): SaveWriteResult {
+  let encoded: string;
   try {
-    // The base checkpoint and its unacknowledged edits are committed together.
-    const encoded = encodeSave(state, savedAt, pendingMutations);
-    localStorage.setItem(STORAGE_KEY, encoded);
+    encoded = encodeSave(state, savedAt, pendingMutations);
   } catch {
-    // Ignore storage quota errors in restricted contexts
+    return { ok: false, reason: 'serialization' };
+  }
+
+  try {
+    const current = localStorage.getItem(STORAGE_KEY);
+    if (!reset && current !== null && current === encoded && current === knownGoodPrimary) {
+      return { ok: true, savedAt };
+    }
+    const currentValid =
+      current !== null && (current === knownGoodPrimary || decodeStoredSave(current) !== null);
+    if (currentValid && !reset) {
+      // Preserve the entire previous checkpoint, including any pending edits.
+      if (localStorage.getItem(BACKUP_KEY) !== current) localStorage.setItem(BACKUP_KEY, current);
+    } else if (
+      !currentValid &&
+      !replaceDamaged &&
+      (current !== null || localStorage.getItem(BACKUP_KEY) !== null)
+    ) {
+      return { ok: false, reason: 'recovery' };
+    }
+    localStorage.setItem(STORAGE_KEY, encoded);
+    knownGoodPrimary = encoded;
+    if (reset) localStorage.removeItem(BACKUP_KEY);
+    return { ok: true, savedAt };
+  } catch (error) {
+    return {
+      ok: false,
+      reason:
+        error instanceof DOMException && error.name === 'QuotaExceededError'
+          ? 'quota'
+          : 'unavailable',
+    };
   }
 }
 
@@ -297,14 +392,8 @@ function isSavedMutation(value: unknown): value is SavedMutation {
         (entry.encoded === undefined || typeof entry.encoded === 'string');
 }
 
-export function loadFromLocalStorage(): {
-  state: GameState;
-  elapsedSeconds: number;
-  pendingMutations?: SavedMutation[];
-} | null {
+function decodeStoredSave(encoded: string): LoadedSave | null {
   try {
-    const encoded = localStorage.getItem(STORAGE_KEY);
-    if (!encoded) return null;
     const decoded = decodeSave(encoded);
     const state = hydrateSave(decoded.state);
     const elapsedSeconds = Math.max(0, (Date.now() - (state.lastSavedAt || Date.now())) / 1000);
@@ -319,10 +408,34 @@ export function loadFromLocalStorage(): {
   }
 }
 
-export function clearLocalStorageSave(): void {
+export function inspectLocalStorageSave(): StorageSaveRead {
+  let raw: string | null;
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
   } catch {
-    // Ignore
+    return { kind: 'unavailable' };
   }
+  if (raw !== null) {
+    const save = decodeStoredSave(raw);
+    if (save) {
+      knownGoodPrimary = raw;
+      return { kind: 'loaded', save };
+    }
+  }
+  try {
+    const backupRaw = localStorage.getItem(BACKUP_KEY);
+    if (raw === null && backupRaw === null) return { kind: 'empty' };
+    return {
+      kind: 'recovery',
+      raw: raw ?? backupRaw,
+      backup: backupRaw === null ? null : decodeStoredSave(backupRaw),
+    };
+  } catch {
+    return raw === null ? { kind: 'unavailable' } : { kind: 'recovery', raw, backup: null };
+  }
+}
+
+export function loadFromLocalStorage(): LoadedSave | null {
+  const result = inspectLocalStorageSave();
+  return result.kind === 'loaded' ? result.save : null;
 }

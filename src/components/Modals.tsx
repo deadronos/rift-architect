@@ -8,6 +8,25 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const importSave = useGameStore((s) => s.importSave);
   const hardReset = useGameStore((s) => s.hardReset);
   const saveOwnership = useGameStore((s) => s.saveOwnership);
+  const saveStatus = useGameStore((s) => s.saveStatus);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const saveStatusText = !saveOwnership.canWrite
+    ? 'Autosave disabled in this tab.'
+    : !saveStatus
+      ? 'Waiting for first autosave…'
+      : saveStatus.ok
+        ? `Saved ${Math.max(0, Math.floor((now - saveStatus.savedAt) / 1000))}s ago`
+        : {
+            quota: 'Autosave failed: browser storage is full. Export your run to keep a copy.',
+            unavailable: 'Autosave unavailable. Export your run to keep a copy.',
+            serialization: 'Autosave failed: the run could not be encoded.',
+            recovery:
+              'Autosave blocked to protect existing data. Export your run before reloading.',
+          }[saveStatus.reason];
 
   const titleId = useId();
   const exportId = useId();
@@ -148,8 +167,10 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       )}
 
       <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-500">
-          {canModifySave ? 'Autosaves to localStorage every 5s.' : 'Autosave disabled in this tab.'}
+        <span
+          className={`text-[11px] ${saveStatus?.ok === false ? 'text-amber-200' : 'text-slate-400'}`}
+        >
+          {saveStatusText}
         </span>
         <button
           type="button"

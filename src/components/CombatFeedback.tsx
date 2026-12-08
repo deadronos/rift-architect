@@ -13,6 +13,8 @@ const EMPTY_SLOT = {
   x: 0,
   y: 0,
   z: 0,
+  screenX: 0,
+  screenY: 0,
   offsetX: 0,
   offsetY: 0,
   text: '',
@@ -29,10 +31,11 @@ function placeLabel(
   width: number,
   height: number,
   now: number,
+  reducedMotion: boolean,
 ) {
   anchor.set(label.x, label.y, label.z).project(camera);
-  const x = (anchor.x + 1) * width * 0.5;
-  const y = (1 - anchor.y) * height * 0.5;
+  const x = (label.screenX = (anchor.x + 1) * width * 0.5);
+  const y = (label.screenY = (1 - anchor.y) * height * 0.5);
   // Record the positions at birth so labels keep their lanes while they float.
   const baselineGap = 24;
   for (let row = 0; row < 7; row++) {
@@ -45,10 +48,14 @@ function placeLabel(
         continue;
       const overlaps = slots.some((other) => {
         if (other === label || other.endsAt <= now) return false;
-        anchor.set(other.x, other.y, other.z).project(camera);
-        const otherX = (anchor.x + 1) * width * 0.5 + other.offsetX;
-        const rise = (1 - (other.endsAt - now) / FLOAT_SECONDS) * DRIFT_PIXELS;
-        const otherY = (1 - anchor.y) * height * 0.5 - other.offsetY - rise;
+        let otherX = other.screenX + other.offsetX;
+        let otherY = other.screenY - other.offsetY;
+        if (!reducedMotion) {
+          anchor.set(other.x, other.y, other.z).project(camera);
+          const rise = (1 - (other.endsAt - now) / FLOAT_SECONDS) * DRIFT_PIXELS;
+          otherX = (anchor.x + 1) * width * 0.5 + other.offsetX;
+          otherY = (1 - anchor.y) * height * 0.5 - other.offsetY - rise;
+        }
         return (
           Math.abs(labelX - otherX) < (label.width + other.width) / 2 + 4 &&
           Math.abs(labelY - otherY) < baselineGap
@@ -77,9 +84,11 @@ function floatingHeight(kind: DamageNumber['enemyKind']) {
 export function CombatFeedback({
   overlay,
   ecoMode,
+  reducedMotion,
 }: {
   overlay: RefObject<HTMLCanvasElement | null>;
   ecoMode: boolean;
+  reducedMotion: boolean;
 }) {
   const view = useMemo(
     () => ({
@@ -94,11 +103,11 @@ export function CombatFeedback({
   );
 
   useLayoutEffect(() => {
-    if (!ecoMode) return;
+    // Do not move an existing label when the user changes motion mode.
     for (const slot of view.slots) slot.endsAt = 0;
     const canvas = overlay.current;
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
-  }, [ecoMode, overlay, view]);
+  }, [ecoMode, reducedMotion, overlay, view]);
 
   useFrame(({ camera, gl, size }) => {
     const canvas = overlay.current;
@@ -146,7 +155,7 @@ export function CombatFeedback({
       slot.crit = hit.crit;
       context.font = LABEL_FONT[Number(hit.crit)];
       slot.width = context.measureText(slot.text).width;
-      placeLabel(slot, view.slots, view.anchor, camera, width, height, now);
+      placeLabel(slot, view.slots, view.anchor, camera, width, height, now, reducedMotion);
     }
 
     const alpha = getRenderAlpha();
@@ -215,10 +224,14 @@ export function CombatFeedback({
       for (const slot of view.slots) {
         if (slot.crit !== crit || slot.endsAt <= now) continue;
         const remaining = (slot.endsAt - now) / FLOAT_SECONDS;
-        view.anchor.set(slot.x, slot.y, slot.z).project(camera);
-        const x = (view.anchor.x + 1) * width * 0.5 + slot.offsetX;
-        const y =
-          (1 - view.anchor.y) * height * 0.5 - slot.offsetY - (1 - remaining) * DRIFT_PIXELS;
+        // Reduced-motion labels fade in the same screen location even as the camera follows.
+        let x = slot.screenX + slot.offsetX;
+        let y = slot.screenY - slot.offsetY;
+        if (!reducedMotion) {
+          view.anchor.set(slot.x, slot.y, slot.z).project(camera);
+          x = (view.anchor.x + 1) * width * 0.5 + slot.offsetX;
+          y = (1 - view.anchor.y) * height * 0.5 - slot.offsetY - (1 - remaining) * DRIFT_PIXELS;
+        }
         context.globalAlpha = Math.min(1, remaining * 3);
         context.strokeText(slot.text, x, y);
         context.fillText(slot.text, x, y);

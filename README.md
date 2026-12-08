@@ -30,11 +30,21 @@ Use Node.js 22.12 or newer within the Node 22 LTS line to match CI.
 - `npm run lint` — Run Oxlint
 - `npm run format` / `npm run format:check` — Apply or check Oxfmt formatting
 
+Run the production browser smoke tests locally:
+
+```bash
+npx playwright install chromium
+npm run build -- --base /rift-architect/
+npm run test:smoke
+```
+
 ## Engine architecture
 
 See the [engine module map](docs/engine-map.md) for the tick order and module boundaries.
 
 ## Performance profiling
+
+**Motion:** Use the header's Motion menu to follow your device setting (System) or choose Reduced or Full. Reduced motion keeps the HUD still, replaces decorative 3D motion with static cues, and fades damage numbers in place. It does not change gameplay speed or Eco Mode.
 
 See the [startup and rendering profile](docs/performance-profiling.md) for the production-build probe, device measurements, and budgets.
 

@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import { TICK_MS } from '../engine/data';
-import { exportSaveString, loadFromLocalStorage, saveToLocalStorage } from '../engine/persistence';
+import {
+  exportSaveString,
+  inspectLocalStorageSave,
+  saveToLocalStorage,
+  type SaveWriteResult,
+  type StorageSaveRead,
+} from '../engine/persistence';
 import type { PlayerAction, PlayerActions } from '../engine/playerActions';
 import {
   createSaveOwnershipController,
@@ -23,7 +29,8 @@ import {
 import { computeHeroStats } from '../engine/stats';
 import type { GameState, HeroDerivedStats, OfflineReport } from '../engine/types';
 
-const initialLoaded = loadFromLocalStorage();
+const initialRead = inspectLocalStorageSave();
+const initialLoaded = initialRead.kind === 'loaded' ? initialRead.save : null;
 let baseState = initialLoaded?.state ?? createInitialGameState();
 let baseElapsedSeconds = initialLoaded?.elapsedSeconds ?? 0;
 const initialWorld = createSimWorld(baseState);
@@ -63,6 +70,8 @@ export function getRenderAlpha(): number {
     : Math.min(1, (performance.now() - receivedAt) / (TICK_MS / frame.simSpeed));
 }
 
+type SaveRecovery = Extract<StorageSaveRead, { kind: 'recovery' | 'unavailable' }>;
+
 type SaveImportResult = { ok: true } | { ok: false; error: string };
 
 export interface GameStore extends PlayerActions {
@@ -71,6 +80,9 @@ export interface GameStore extends PlayerActions {
   hud: FloorHudSnapshot;
   offlineReport: OfflineReport | null;
   saveOwnership: SaveOwnershipStatus;
+  saveStatus: SaveWriteResult | null;
+  saveRecovery: SaveRecovery | null;
+  resolveSaveRecovery: (choice: 'backup' | 'fresh') => void;
   dismissOfflineReport: () => void;
   retrySaveOwnership: () => Promise<void>;
   getExportString: () => Promise<string>;
@@ -92,6 +104,9 @@ let ownership: SaveOwnershipController | undefined;
 let checkpoint: Checkpoint | undefined;
 let pendingMutations: SavedMutation[] = [];
 let nextRequestId = 1;
+let replaceDamaged = false;
+let sessionOnly = false;
+let resetBackup = false;
 const saveRequests = new Map<number, SaveRequest>();
 
 function sendMutation(active: SimulationConnection, mutation: SavedMutation) {
@@ -129,6 +144,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   hud: buildHudSnapshot(initialWorld),
   offlineReport: null,
   saveOwnership: { role: 'checking', canWrite: false },
+  saveStatus: null,
+  saveRecovery: null,
+  resolveSaveRecovery: (choice) => {
+    const recovery = get().saveRecovery;
+    if (!recovery || connection || !ownership?.isActiveWriter()) return;
+    if (choice === 'backup' && (recovery.kind !== 'recovery' || !recovery.backup)) return;
+    const backup = choice === 'backup' && recovery.kind === 'recovery' ? recovery.backup : null;
+    replaceDamaged = recovery.kind === 'recovery';
+    sessionOnly = recovery.kind === 'unavailable';
+    startOwnedSimulation(backup ? { kind: 'loaded', save: backup } : { kind: 'empty' });
+  },
   dismissOfflineReport: () => set({ offlineReport: null }),
   retrySaveOwnership: async () => {
     if (!ownership) return;
@@ -203,13 +229,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
 }));
 
 function writeCheckpoint() {
-  if (!ownership?.isActiveWriter()) return;
+  if (!ownership?.isActiveWriter() || sessionOnly) return;
   if (!checkpoint && pendingMutations.length === 0) return;
-  saveToLocalStorage(
+  const result = saveToLocalStorage(
     checkpoint?.state ?? baseState,
     checkpoint?.savedAt ?? baseState.lastSavedAt,
     pendingMutations,
+    { replaceDamaged, reset: resetBackup },
   );
+  if (result.ok) {
+    replaceDamaged = false;
+    resetBackup = false;
+  }
+  const previous = useGameStore.getState().saveStatus;
+  if (
+    !previous ||
+    previous.ok !== result.ok ||
+    (previous.ok && result.ok && previous.savedAt !== result.savedAt) ||
+    (!previous.ok && !result.ok && previous.reason !== result.reason)
+  ) {
+    useGameStore.setState({ saveStatus: result });
+  }
 }
 
 function receive(event: SimulationEvent) {
@@ -221,6 +261,12 @@ function receive(event: SimulationEvent) {
       break;
     case 'checkpoint':
       checkpoint = event;
+      resetBackup ||= pendingMutations.some(
+        (mutation) =>
+          mutation.mutationId <= event.appliedMutationId &&
+          mutation.type === 'replace' &&
+          mutation.encoded === undefined,
+      );
       pendingMutations = pendingMutations.filter(
         (mutation) => mutation.mutationId > event.appliedMutationId,
       );
@@ -304,10 +350,19 @@ function activateOwnedSimulation() {
 
   // Always read the latest persisted checkpoint and journal inside lock ownership
   // before starting the worker so we never replay stale state or stale mutations.
-  const latest = loadFromLocalStorage();
+  const read = inspectLocalStorageSave();
+  if (read.kind === 'recovery' || read.kind === 'unavailable') {
+    useGameStore.setState({ saveRecovery: read });
+    return;
+  }
+  startOwnedSimulation(read);
+}
+
+function startOwnedSimulation(read: Extract<StorageSaveRead, { kind: 'loaded' | 'empty' }>) {
+  const latest = read.kind === 'loaded' ? read.save : null;
   checkpoint = undefined;
   baseState = latest?.state ?? createInitialGameState();
-  baseElapsedSeconds = latest?.elapsedSeconds ?? 0;
+  baseElapsedSeconds = latest ? Math.max(0, (Date.now() - baseState.lastSavedAt) / 1000) : 0;
   pendingMutations = latest?.pendingMutations ?? [];
   nextRequestId =
     pendingMutations.reduce((id, mutation) => Math.max(id, mutation.mutationId), 0) + 1;
@@ -321,6 +376,12 @@ function activateOwnedSimulation() {
     stats: computeHeroStats(baseState, freshWorld.hero.buffs),
     hud: buildHudSnapshot(freshWorld),
     offlineReport: null,
+    saveRecovery: null,
+    saveStatus: sessionOnly
+      ? { ok: false, reason: 'unavailable' }
+      : latest
+        ? { ok: true, savedAt: latest.state.lastSavedAt }
+        : null,
   });
 
   try {
@@ -331,12 +392,13 @@ function activateOwnedSimulation() {
       send: (command) => worker.postMessage(command),
       close: () => {
         worker.onmessage = null;
+        worker.onmessageerror = null;
         worker.onerror = null;
         worker.terminate();
       },
     };
     worker.onmessage = ({ data }: MessageEvent<SimulationEvent>) => receive(data);
-    worker.onerror = (error) => {
+    const fallBack = (error: Event) => {
       error.preventDefault();
       workerConnection.close();
       cancelSaveRequests(true);
@@ -347,6 +409,8 @@ function activateOwnedSimulation() {
       connection = createLocalConnection();
       initialize(connection);
     };
+    worker.onerror = fallBack;
+    worker.onmessageerror = fallBack;
     connection = workerConnection;
   } catch {
     connection = createLocalConnection();
@@ -362,7 +426,9 @@ export function startSimulationLoop(): () => void {
   let stopped = false;
 
   const unsubscribeOwnership = controller.subscribe((status) => {
-    useGameStore.setState({ saveOwnership: status });
+    useGameStore.setState(
+      status.canWrite ? { saveOwnership: status } : { saveOwnership: status, saveRecovery: null },
+    );
   });
   useGameStore.setState({ saveOwnership: controller.getStatus() });
 
@@ -388,6 +454,7 @@ export function startSimulationLoop(): () => void {
   document.addEventListener('visibilitychange', syncVisibility);
 
   return () => {
+    if (stopped) return;
     stopped = true;
     document.removeEventListener('visibilitychange', syncVisibility);
     window.removeEventListener('pagehide', handlePageHide);
@@ -398,9 +465,15 @@ export function startSimulationLoop(): () => void {
     connection = undefined;
     pendingMutations = [];
     checkpoint = undefined;
+    replaceDamaged = false;
+    sessionOnly = false;
+    resetBackup = false;
     cancelSaveRequests();
     unsubscribeOwnership();
     controller.release();
-    if (ownership === controller) ownership = undefined;
+    if (ownership === controller) {
+      ownership = undefined;
+      useGameStore.setState({ saveRecovery: null });
+    }
   };
 }
