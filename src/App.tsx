@@ -12,6 +12,7 @@ import {
   Shield,
   Sparkles,
 } from 'lucide-react';
+import { FirstRunGuidanceBanner } from './components/FirstRunGuidanceBanner';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
 import { TelemetryAndLog } from './components/TelemetryAndLog';
 import { lazySection, OptionalSection } from './components/OptionalSection';
@@ -239,18 +240,24 @@ export const App: React.FC = () => {
             </nav>
 
             {/* Active Workspace Content */}
-            <div className="flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden">
-              <OptionalSection
-                key={activeTab}
-                label={panelLabel}
-                loading={
-                  <p role="status" className="text-xs text-slate-400">
-                    Loading {panelLabel}…
-                  </p>
-                }
-              >
-                <Panel />
-              </OptionalSection>
+            <div className="flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden flex flex-col gap-2.5 sm:gap-3">
+              <FirstRunGuidanceBanner
+                activeTab={activeTab}
+                onOpenGambits={() => setActiveTab('gambits')}
+              />
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <OptionalSection
+                  key={activeTab}
+                  label={panelLabel}
+                  loading={
+                    <p role="status" className="text-xs text-slate-400">
+                      Loading {panelLabel}…
+                    </p>
+                  }
+                >
+                  <Panel />
+                </OptionalSection>
+              </div>
             </div>
           </section>
         </main>
