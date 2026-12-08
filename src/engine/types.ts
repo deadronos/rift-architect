@@ -1,3 +1,5 @@
+import type { GambitCondition } from './gambitConditions';
+
 export type Rarity = 'common' | 'magic' | 'rare' | 'epic' | 'unique';
 
 export type EquipmentSlot = 'weapon' | 'helm' | 'chest' | 'gloves' | 'boots' | 'ring';
@@ -66,6 +68,7 @@ export interface GambitSlot {
   enabled: boolean;
   skillId: SkillId;
   conditionId: GambitConditionId;
+  condition?: GambitCondition;
   lastTriggeredTick: number;
 }
 

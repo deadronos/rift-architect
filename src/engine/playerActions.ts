@@ -11,6 +11,7 @@ import {
 } from './data';
 import { isValidAutoSalvageRarities } from './autoSalvageGuidance';
 import { clearGambitEditGuidanceIfRemoved, recordGambitEditForGuidance } from './firstRunGuidance';
+import { parseGambitCondition, type GambitCondition } from './gambitConditions';
 import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
 import { dismissPushFarmGuidanceState } from './pushFarmGuidance';
 import {
@@ -64,7 +65,12 @@ export interface PlayerActions {
   addGambitSlot: () => void;
   updateGambit: (
     id: string,
-    patch: Partial<{ enabled: boolean; skillId: SkillId; conditionId: GambitConditionId }>,
+    patch: Partial<{
+      enabled: boolean;
+      skillId: SkillId;
+      conditionId: GambitConditionId;
+      condition: GambitCondition;
+    }>,
   ) => void;
   moveGambit: (id: string, direction: -1 | 1) => void;
   removeGambit: (id: string) => void;
@@ -306,15 +312,24 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       if (patch.conditionId !== undefined && !Object.hasOwn(GAMBIT_CONDITIONS, patch.conditionId))
         return;
       if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') return;
+      const custom =
+        patch.condition === undefined ? undefined : parseGambitCondition(patch.condition);
+      if (custom === null) return;
 
       const changed =
         (patch.skillId !== undefined && patch.skillId !== g.skillId) ||
-        (patch.conditionId !== undefined && patch.conditionId !== g.conditionId) ||
+        (patch.conditionId !== undefined &&
+          (patch.conditionId !== g.conditionId || Boolean(g.condition))) ||
+        (custom !== undefined && JSON.stringify(custom) !== JSON.stringify(g.condition)) ||
         (patch.enabled !== undefined && patch.enabled !== g.enabled);
 
       if (patch.enabled !== undefined) g.enabled = patch.enabled;
       if (patch.skillId !== undefined) g.skillId = patch.skillId;
-      if (patch.conditionId !== undefined) g.conditionId = patch.conditionId;
+      if (patch.conditionId !== undefined) {
+        g.conditionId = patch.conditionId;
+        delete g.condition;
+      }
+      if (custom !== undefined) g.condition = custom;
 
       if (changed) {
         recordGambitEditForGuidance(s, g);

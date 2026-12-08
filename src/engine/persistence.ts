@@ -1,8 +1,15 @@
 import { unzlibSync, zlibSync } from 'fflate';
-import { HERO_CLASSES, RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import {
+  GAMBIT_CONDITIONS,
+  HERO_CLASSES,
+  RIFT_MODIFIERS,
+  SKILLS,
+  UNIQUE_CLAIM_OVERFLOW_CAPACITY,
+} from './data';
 import { hydrateLastDeath } from './deathRecap';
 import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
+import { parseGambitCondition } from './gambitConditions';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
@@ -73,7 +80,7 @@ function readSaveJson(bytes: Uint8Array): string {
 
 function encodeSave(state: GameState, savedAt: number, pendingMutations: SavedMutation[]): string {
   const payload = {
-    v: 1,
+    v: 2,
     savedAt,
     state: {
       ...state,
@@ -199,6 +206,23 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
   ) {
     return false;
   }
+  // Legacy saves use the original preset IDs; those still resolve to the exact
+  // same rules. Version 2 additionally stores opt-in custom predicates.
+  if (!(
+    state.gambits?.every(
+      (slot) =>
+        slot &&
+        typeof slot.id === 'string' &&
+        typeof slot.enabled === 'boolean' &&
+        typeof slot.skillId === 'string' &&
+        Object.hasOwn(SKILLS, slot.skillId) &&
+        typeof slot.conditionId === 'string' &&
+        Object.hasOwn(GAMBIT_CONDITIONS, slot.conditionId) &&
+        Number.isFinite(slot.lastTriggeredTick) &&
+        (slot.condition === undefined || parseGambitCondition(slot.condition) !== null),
+    ) ?? true
+  ))
+    return false;
   if (
     state.firstRunGuidance !== undefined &&
     (!state.firstRunGuidance ||
@@ -216,13 +240,17 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
 }
 
 function decodeSave(encoded: string): { state: Partial<GameState>; pendingMutations?: unknown } {
-  let parsed: { state?: Partial<GameState>; pendingMutations?: unknown } | null;
+  let parsed: { v?: unknown; state?: Partial<GameState>; pendingMutations?: unknown } | null;
   try {
     parsed = JSON.parse(readSaveJson(fromBase64(encoded)));
   } catch {
     throw new Error(INVALID_SAVE);
   }
-  if (!parsed || !isValidSaveState(parsed.state)) {
+  if (
+    !parsed ||
+    (parsed.v !== undefined && parsed.v !== 1 && parsed.v !== 2) ||
+    !isValidSaveState(parsed.state)
+  ) {
     throw new Error(INVALID_SAVE);
   }
   return { state: parsed.state, pendingMutations: parsed.pendingMutations };
@@ -281,6 +309,11 @@ function hydrateSave(state: Partial<GameState>): GameState {
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
   hydrated.lastDeath = hydrateLastDeath(state.lastDeath);
+  hydrated.gambits = hydrated.gambits.map((slot) => {
+    if (!slot.condition) return slot;
+    const condition = parseGambitCondition(slot.condition);
+    return condition ? { ...slot, condition } : slot;
+  });
   hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
   hydrated.pushFarmGuidance = {
     dismissedFirstUnlock: Boolean(state.pushFarmGuidance?.dismissedFirstUnlock),
