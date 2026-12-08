@@ -2,6 +2,8 @@
 
 A 3D isometric idle ARPG where you don't control the hero's movement—you program their **Gambit AI**, **3-Tier Loot Filters**, and **Rift Modifiers**, watching them tear through procedural tabletop-style rifts.
 
+![Rift Architect gameplay screenshot showing the 3D isometric dungeon diorama, combat telemetry log, and Gear & Build workspace](docs/screenshot.png)
+
 ## Features
 
 - **10 Hz Headless Combat Simulation**: Runs in a dedicated Web Worker and streams render snapshots to the 3D viewport. Elapsed-time catch-up covers delayed ticks, with certified offline progress available after longer suspensions.
