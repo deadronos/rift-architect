@@ -1,3 +1,4 @@
+import { nextRunId } from '../random';
 import { captureDeath, recordIncomingDamage } from '../deathRecap';
 import { markFirstBossDefeated } from '../firstRunGuidance';
 import { generateItem } from '../loot';
@@ -11,8 +12,6 @@ import {
 import type { DeathDamageKind, EnemyEntity, GameState } from '../types';
 import { nextFloor, resetFloorOnRespawn } from './encounter';
 import { clamp, dist, MAX_DAMAGE_NUMBERS, nextEntityId, pushLog, type SimWorld } from './world';
-
-let nextDamageNumberId = 1;
 
 function addXp(state: GameState, world: SimWorld, amount: number) {
   state.xp += amount;
@@ -134,11 +133,12 @@ function spawnLootFromEnemy(
       uniqueWeightMult: mods.uniqueWeightMult,
       isBoss: enemy.kind === 'boss',
       rng,
+      id: nextRunId(state, 'itm'),
     });
     const angle = rng() * Math.PI * 2;
     const r = 0.4 + rng() * 1.0;
     world.groundLoot.push({
-      id: nextEntityId('drop'),
+      id: nextEntityId(state, 'drop'),
       x: clamp(enemy.x + Math.cos(angle) * r, -9.5, 9.5),
       z: clamp(enemy.z + Math.sin(angle) * r, -9.5, 9.5),
       rarity: item.rarity,
@@ -169,7 +169,7 @@ export function dealDamageToEnemy(
   if (!state.ecoMode) {
     if (world.damageNumbers.length === MAX_DAMAGE_NUMBERS) world.damageNumbers.shift();
     world.damageNumbers.push({
-      id: nextDamageNumberId++,
+      id: state.nextId++,
       tick: state.tick,
       x: enemy.x,
       z: enemy.z,
@@ -237,7 +237,7 @@ export function triggerFrostNova(
 ) {
   const radius = 4.2;
   world.vfx.push({
-    id: nextEntityId('vfx'),
+    id: nextEntityId(state, 'vfx'),
     kind: 'frost_nova',
     x: cx,
     z: cz,
@@ -270,7 +270,7 @@ export function triggerChainLightning(
 
   for (const e of candidates) {
     world.vfx.push({
-      id: nextEntityId('vfx'),
+      id: nextEntityId(state, 'vfx'),
       kind: 'chain_lightning',
       x: e.x,
       z: e.z,

@@ -11,8 +11,7 @@ function seededEncounter(seed: number) {
     seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
     return seed / 0x1_0000_0000;
   };
-  vi.spyOn(Math, 'random').mockImplementation(rng);
-  const state = createInitialGameState();
+  const state = createInitialGameState({ seed: 1, rng });
   const world = createSimWorld(state, rng);
   world.enemies = [];
   world.floorData.props = [];

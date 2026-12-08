@@ -1,3 +1,4 @@
+import { nextRunId } from '../random';
 import { HERO_RADIUS } from '../navigation';
 import type {
   AoETelegraph,
@@ -12,10 +13,7 @@ import type {
   Vec2,
 } from '../types';
 
-let entitySeq = 1;
-export function nextEntityId(prefix: string): string {
-  return `${prefix}_${(entitySeq++).toString(36)}`;
-}
+export const nextEntityId = nextRunId;
 
 export const MAX_DAMAGE_NUMBERS = 48;
 export const DAMAGE_NUMBER_HISTORY_TICKS = 8;
@@ -47,7 +45,7 @@ export interface SimWorld {
 
 export function pushLog(state: GameState, kind: CombatLogEntry['kind'], message: string) {
   state.log.unshift({
-    id: nextEntityId('log'),
+    id: nextEntityId(state, 'log'),
     tick: state.tick,
     kind,
     message,

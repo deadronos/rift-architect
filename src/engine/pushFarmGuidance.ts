@@ -65,7 +65,10 @@ function formatBagContext(state: GameState): string {
 function formatGambitContext(state: GameState): string {
   const potionOnLowThreshold = state.gambits.some(
     (gambit) =>
-      gambit.enabled && gambit.skillId === 'health_potion' && gambit.conditionId === 'hp_below_40',
+      gambit.enabled &&
+      !gambit.condition &&
+      gambit.skillId === 'health_potion' &&
+      gambit.conditionId === 'hp_below_40',
   );
   return potionOnLowThreshold
     ? '—for example, raising Health Potion from HP < 40% to HP < 65% or adjusting skill triggers.'

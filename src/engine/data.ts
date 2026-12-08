@@ -13,6 +13,7 @@ import {
 export const TICK_MS = 100; // 10 Hz fixed simulation tick
 export const TICK_SECONDS = TICK_MS / 1000;
 export const INVENTORY_CAPACITY = 30;
+export const MAX_AUTO_EQUIP_WEIGHT = 25;
 export const UNIQUE_CLAIM_OVERFLOW_CAPACITY = 10;
 export const MAX_STREAK_STACKS = 40; // 40 * 5% = +200% Drop Quantity
 export const PRESTIGE_UNLOCK_FLOOR = 50;

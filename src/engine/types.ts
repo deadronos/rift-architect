@@ -1,3 +1,6 @@
+import type { GambitCondition } from './gambitConditions';
+import type { RandomState } from './random';
+
 export type Rarity = 'common' | 'magic' | 'rare' | 'epic' | 'unique';
 
 export type EquipmentSlot = 'weapon' | 'helm' | 'chest' | 'gloves' | 'boots' | 'ring';
@@ -41,6 +44,13 @@ export interface Item {
   isHeirloom?: boolean;
 }
 
+export type LootDropOutcome = 'equipped' | 'kept' | 'queued_overflow' | 'salvaged' | 'lost';
+
+export interface RecentLootDrop {
+  item: Item;
+  outcome: LootDropOutcome;
+}
+
 export type SkillId =
   | 'health_potion'
   | 'whirlwind'
@@ -66,6 +76,7 @@ export interface GambitSlot {
   enabled: boolean;
   skillId: SkillId;
   conditionId: GambitConditionId;
+  condition?: GambitCondition;
   lastTriggeredTick: number;
 }
 
@@ -106,6 +117,7 @@ export interface LootFilterConfig {
   };
   tier2Rules: StatFilterRule[];
   tier3AutoEquipEnabled: boolean;
+  tier3AutoEquipOnUnlock?: boolean;
   weights: AutoEquipWeights;
 }
 
@@ -351,7 +363,7 @@ export interface DeathRecap {
   healWindows: DeathHealWindow[];
 }
 
-export interface GameState {
+export interface GameState extends RandomState {
   tick: number;
   season: number;
   heroClass: HeroClassId;
@@ -391,5 +403,7 @@ export interface GameState {
   totalDeaths: number;
   lastDeath: DeathRecap | null;
   totalItemsSalvaged: number;
+  totalItemsLost: number;
+  recentLootDrops: RecentLootDrop[];
   firstRunGuidance: FirstRunGuidanceState;
 }

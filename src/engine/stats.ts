@@ -51,11 +51,13 @@ export function getParagonNodeStatus(
   return state.paragonPoints >= getParagonNodeCost(node.id, rank) ? 'available' : 'unaffordable';
 }
 
-export function getMaxGambitSlots(state: Pick<GameState, 'paragonRanks'>): number {
+type RuleCapState = { paragonRanks: Partial<GameState['paragonRanks']> };
+
+export function getMaxGambitSlots(state: RuleCapState): number {
   return Math.min(6, 3 + (state.paragonRanks.extra_skill_slot ?? 0));
 }
 
-export function getMaxFilterRules(state: Pick<GameState, 'paragonRanks'>): number {
+export function getMaxFilterRules(state: RuleCapState): number {
   return 2 + (state.paragonRanks.filter_logic_gate ?? 0) * 2;
 }
 

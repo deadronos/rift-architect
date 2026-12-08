@@ -1,9 +1,11 @@
+import { gameRng, nextRunId } from './random';
 import {
   CRAFTING_COSTS,
   EQUIPMENT_SLOTS,
   GAMBIT_CONDITIONS,
   INVENTORY_CAPACITY,
   LOOT_FILTER_UNLOCK_COSTS,
+  MAX_AUTO_EQUIP_WEIGHT,
   PARAGON_NODES,
   RIFT_MODIFIERS,
   SKILLS,
@@ -11,6 +13,7 @@ import {
 } from './data';
 import { isValidAutoSalvageRarities } from './autoSalvageGuidance';
 import { clearGambitEditGuidanceIfRemoved, recordGambitEditForGuidance } from './firstRunGuidance';
+import { parseGambitCondition, type GambitCondition } from './gambitConditions';
 import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
 import { dismissPushFarmGuidanceState } from './pushFarmGuidance';
 import {
@@ -64,7 +67,12 @@ export interface PlayerActions {
   addGambitSlot: () => void;
   updateGambit: (
     id: string,
-    patch: Partial<{ enabled: boolean; skillId: SkillId; conditionId: GambitConditionId }>,
+    patch: Partial<{
+      enabled: boolean;
+      skillId: SkillId;
+      conditionId: GambitConditionId;
+      condition: GambitCondition;
+    }>,
   ) => void;
   moveGambit: (id: string, direction: -1 | 1) => void;
   removeGambit: (id: string) => void;
@@ -103,7 +111,7 @@ export type PlayerAction = {
 
 type ActionRuntime = { state: GameState; world: SimWorld };
 
-function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
+function bindPlayerActions(simRuntime: ActionRuntime, rng: () => number): PlayerActions {
   return {
     toggleEcoMode: () => {
       simRuntime.state.ecoMode = !simRuntime.state.ecoMode;
@@ -232,7 +240,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
         if (!lockedAffix) return;
       }
 
-      const reforged = reforgeItem(item, Math.random, lockedAffix);
+      const reforged = reforgeItem(item, rng, lockedAffix);
       s.salvageShards -= cost;
       if (slot) s.equipment[slot] = reforged;
       else s.inventory[index] = reforged;
@@ -262,7 +270,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
             : Infinity;
       if (s.salvageShards < cost) return;
       s.salvageShards -= cost;
-      const upgraded = upgradeItemRarity(found.item);
+      const upgraded = upgradeItemRarity(found.item, rng);
       if ('slot' in found && found.slot) {
         s.equipment[found.slot] = upgraded;
       } else if ('idx' in found && found.idx !== undefined) {
@@ -288,7 +296,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const maxSlots = getMaxGambitSlots(s);
       if (s.gambits.length >= maxSlots) return;
       const newSlot = {
-        id: `gambit_${Date.now().toString(36)}`,
+        id: nextRunId(s, 'gambit'),
         enabled: true,
         skillId: 'chain_lightning' as const,
         conditionId: 'in_combat' as const,
@@ -306,15 +314,24 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       if (patch.conditionId !== undefined && !Object.hasOwn(GAMBIT_CONDITIONS, patch.conditionId))
         return;
       if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') return;
+      const custom =
+        patch.condition === undefined ? undefined : parseGambitCondition(patch.condition);
+      if (custom === null) return;
 
       const changed =
         (patch.skillId !== undefined && patch.skillId !== g.skillId) ||
-        (patch.conditionId !== undefined && patch.conditionId !== g.conditionId) ||
+        (patch.conditionId !== undefined &&
+          (patch.conditionId !== g.conditionId || Boolean(g.condition))) ||
+        (custom !== undefined && JSON.stringify(custom) !== JSON.stringify(g.condition)) ||
         (patch.enabled !== undefined && patch.enabled !== g.enabled);
 
       if (patch.enabled !== undefined) g.enabled = patch.enabled;
       if (patch.skillId !== undefined) g.skillId = patch.skillId;
-      if (patch.conditionId !== undefined) g.conditionId = patch.conditionId;
+      if (patch.conditionId !== undefined) {
+        g.conditionId = patch.conditionId;
+        delete g.condition;
+      }
+      if (custom !== undefined) g.condition = custom;
 
       if (changed) {
         recordGambitEditForGuidance(s, g);
@@ -373,7 +390,8 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       ) {
         s.salvageShards -= LOOT_FILTER_UNLOCK_COSTS.tier3;
         s.lootFilter.tier3Unlocked = true;
-        s.lootFilter.tier3AutoEquipEnabled = true;
+        s.lootFilter.tier3AutoEquipEnabled = s.lootFilter.tier3AutoEquipOnUnlock !== false;
+        delete s.lootFilter.tier3AutoEquipOnUnlock;
         pushLog(s, 'system', 'Unlocked Loot Filter Tier 3: Weighted Auto-Equip!');
       } else {
         return;
@@ -417,7 +435,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     addTier2Rule: () => {
       const s = simRuntime.state;
       if (s.lootFilter.tier2Rules.length >= getMaxFilterRules(s)) return;
-      const baseId = `rule_${Date.now().toString(36)}`;
+      const baseId = nextRunId(s, 'rule');
       let id = baseId;
       for (let suffix = 1; s.lootFilter.tier2Rules.some((rule) => rule.id === id); suffix++) {
         id = `${baseId}_${suffix}`;
@@ -477,11 +495,14 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     },
 
     updateFilterWeight: (stat, value) => {
-      simRuntime.state.lootFilter.weights[stat] = Math.max(0, Math.min(25, value));
+      simRuntime.state.lootFilter.weights[stat] = Math.max(
+        0,
+        Math.min(MAX_AUTO_EQUIP_WEIGHT, value),
+      );
     },
 
     setFloorMode: (mode, farmFloor) => {
-      simRuntime.world = changeFloorMode(simRuntime.state, simRuntime.world, mode, farmFloor);
+      simRuntime.world = changeFloorMode(simRuntime.state, simRuntime.world, mode, farmFloor, rng);
     },
 
     dismissPushFarmGuidance: (reason) => {
@@ -523,9 +544,9 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     performPrestige: (nextClass) => {
       const s = simRuntime.state;
-      const res = triggerPrestige(s, nextClass);
+      const res = triggerPrestige(s, nextClass, rng);
       if (res.paragonGained <= 0) return;
-      simRuntime.world = createSimWorld(s);
+      simRuntime.world = createSimWorld(s, rng);
     },
 
     dismissFirstRunGuidance: () => {
@@ -534,8 +555,11 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
   };
 }
 
-export function createPlayerActionHandler(runtime: ActionRuntime): (action: PlayerAction) => void {
-  const handlers = bindPlayerActions(runtime);
+export function createPlayerActionHandler(
+  runtime: ActionRuntime,
+  rng = gameRng(runtime.state),
+): (action: PlayerAction) => void {
+  const handlers = bindPlayerActions(runtime, rng);
   return ([name, ...args]) => {
     if (!Object.hasOwn(handlers, name)) return;
     // Each action tuple couples its name with the corresponding handler's parameter list.

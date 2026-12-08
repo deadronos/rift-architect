@@ -37,7 +37,7 @@ export function updateEnemies(state: GameState, world: SimWorld, rng: () => numb
     // Boss & Elite AoE Telegraph
     if ((e.kind === 'boss' || e.kind === 'elite') && e.telegraphCooldown <= 0 && dHero <= 7.5) {
       world.telegraphs.push({
-        id: nextEntityId('aoe'),
+        id: nextEntityId(state, 'aoe'),
         fromHero: false,
         sourceName: e.name,
         x: hero.x,
@@ -72,7 +72,7 @@ export function updateEnemies(state: GameState, world: SimWorld, rng: () => numb
       if (e.kind === 'ranged') {
         const len = dHero || 1;
         world.projectiles.push({
-          id: nextEntityId('proj'),
+          id: nextEntityId(state, 'proj'),
           fromHero: false,
           sourceName: e.name,
           x: e.x,

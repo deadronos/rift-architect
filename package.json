@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt .",
-    "format:check": "oxfmt --check ."
+    "format:check": "oxfmt --check .",
+    "simulate:rifts": "node scripts/simulate-rifts.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

@@ -32,3 +32,23 @@ Saves and the mutation journal still come through `persistence.ts`.
 consumption, lethal-tick short-circuiting, and certified offline outcomes.
 The existing worker, navigation, save, and pickup suites cover the narrower
 contracts.
+
+## Seeded simulation
+
+`random.ts` owns the persisted Mulberry32 cursor and run-local ID counter.
+A fresh game receives an entropy seed once; ticks, loot, crafting, encounter
+transitions and offline rewards use its stream. Legacy saves derive a stable
+seed from saved progress. Startup reconstructs the transient encounter using
+a separate derived stream and temporary IDs, so loading leaves gameplay cursors unchanged;
+a save is not an exact mid-fight snapshot. Characterization tests can inject
+their original fixture RNG to pin the existing order and number of draws.
+
+Run `npm run simulate:rifts -- --seed 58 --count 1000` for independent trials
+of one rift each, or add `--save PATH` to start each trial from an exported
+save (the supplied trial seed controls its subsequent rolls). Each trial
+clears once or times out after `--max-seconds` of simulated time. Optional
+`--gambits` and `--filter` JSON files override those parts of the build.
+Paired `--compare-gambits` and/or `--compare-filter` runs both builds against
+the same seeds and prints B minus A. Kept includes auto-equipped items;
+queued Uniques, losses and salvage (including displaced gear) are counted
+separately. The older multi-hour progression benchmark is unchanged.

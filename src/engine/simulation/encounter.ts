@@ -1,3 +1,5 @@
+import { publishLootReceipt } from '../lootReceiptObserver';
+import { gameRng } from '../random';
 import {
   INVENTORY_CAPACITY,
   MAX_STREAK_STACKS,
@@ -93,7 +95,7 @@ export function spawnPack(
     const dmgMult = kind === 'elite' ? 1.45 : kind === 'ranged' ? 0.95 : 1.0;
 
     world.enemies.push({
-      id: nextEntityId('mob'),
+      id: nextEntityId(state, 'mob'),
       kind,
       name:
         kind === 'elite' ? `Rift Champion` : kind === 'ranged' ? `Void Acolyte` : `Crypt Stalker`,
@@ -136,7 +138,7 @@ export function spawnFloorBoss(state: GameState, world: SimWorld) {
   if (!position) return;
 
   const boss: EnemyEntity = {
-    id: nextEntityId('boss'),
+    id: nextEntityId(state, 'boss'),
     kind: 'boss',
     name,
     ...position,
@@ -163,7 +165,7 @@ export function spawnFloorBoss(state: GameState, world: SimWorld) {
   pushLog(state, 'boss', `Floor ${state.floor} Boss awakened: ${name}!`);
 }
 
-export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
+export function createSimWorld(state: GameState, rng = gameRng(state)): SimWorld {
   const stats = computeHeroStats(state);
   const mods = getRiftModMultipliers(state.activeRiftMods);
   const floorData = generateFloorLayout(state.floor, mods.packSizeMult);
@@ -224,6 +226,19 @@ export function createSimWorld(state: GameState, rng = Math.random): SimWorld {
   return world;
 }
 
+// Saves omit transient encounters. Rebuild them deterministically on startup
+// without spending gameplay RNG draws or IDs before journal replay.
+export function rebuildSimWorld(state: GameState): SimWorld {
+  const reconstructionRng = gameRng({ rngState: (state.rngState ^ 0x72526674) >>> 0 });
+  const world = createSimWorld({ ...state }, reconstructionRng);
+  // Reconstructed mobs use a distinct namespace, so the next live spawn
+  // cannot reuse an ID even though the persisted sequence was not advanced.
+  for (const [index, enemy] of world.enemies.entries()) {
+    enemy.id = `rebuilt_mob_${state.nextId.toString(36)}_${index.toString(36)}`;
+  }
+  return world;
+}
+
 export function resetFloorOnRespawn(state: GameState, world: SimWorld, rng: () => number) {
   Object.assign(world, createSimWorld(state, rng));
 }
@@ -234,6 +249,7 @@ export function nextFloor(state: GameState) {
 
 export function recordDroppedItem(state: GameState, world: SimWorld, item: Item): void {
   const res = processDroppedItem(state, item);
+  publishLootReceipt(state, res.outcome);
   world.floorSalvageAcc += res.salvageGain;
   world.floorItemsAcc += 1;
   if (item.rarity === 'unique') {
@@ -277,6 +293,7 @@ export function changeFloorMode(
   world: SimWorld,
   mode: FloorMode,
   farmFloor?: number,
+  rng = gameRng(state),
 ): SimWorld {
   if (mode === 'push' && state.floorMode === 'push') return world;
 
@@ -297,7 +314,7 @@ export function changeFloorMode(
   collectGroundLoot(state, world);
   state.floor = target;
   // A manual switch starts a new encounter while keeping the cost of the unfinished attempt.
-  const nextWorld = createSimWorld(state);
+  const nextWorld = createSimWorld(state, rng);
   const spawn = nextWorld.hero;
   nextWorld.hero = {
     ...world.hero,

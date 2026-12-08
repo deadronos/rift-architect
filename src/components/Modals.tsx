@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, Clock, Copy, Download, Trash2, Upload, X } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
+import { BuildCodeSection } from './BuildCodeSection';
 import { Dialog } from './Dialog';
 
 export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -159,6 +160,8 @@ export const SaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           Import Save
         </button>
       </div>
+
+      <BuildCodeSection disabled={saving} onApplyingChange={setSaving} />
 
       {status && (
         <div role="status" aria-live="polite" className="text-xs text-amber-300 font-medium">

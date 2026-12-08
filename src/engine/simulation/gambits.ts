@@ -1,63 +1,12 @@
 import { recordHealWindow } from '../deathRecap';
 import { SKILLS } from '../data';
+import { evaluateGambitCondition } from '../gambitConditions';
 import { recordGambitFiredForGuidance } from '../firstRunGuidance';
 import { HERO_RADIUS, sweepMove } from '../navigation';
 import { getEquippedUniqueEffects } from '../stats';
 import type { EnemyEntity, GameState, SkillId } from '../types';
 import { dealDamageToEnemy, triggerChainLightning, triggerFrostNova } from './damage';
 import { applyMovement, dist, livingBodies, nextEntityId, type SimWorld } from './world';
-
-function evaluateCondition(
-  conditionId: string,
-  world: SimWorld,
-  nearestEnemy: EnemyEntity | null,
-): boolean {
-  const hero = world.hero;
-  const hpRatio = hero.hp / Math.max(1, hero.maxHp);
-
-  switch (conditionId) {
-    case 'hp_below_40':
-      return hpRatio < 0.4;
-    case 'hp_below_65':
-      return hpRatio < 0.65;
-    case 'enemies_melee_3': {
-      let count = 0;
-      for (const e of world.enemies) {
-        if (e.hp > 0 && dist(hero.x, hero.z, e.x, e.z) <= 3.3 + e.radius) count++;
-      }
-      return count >= 3;
-    }
-    case 'enemies_melee_1': {
-      for (const e of world.enemies) {
-        if (e.hp > 0 && dist(hero.x, hero.z, e.x, e.z) <= 3.2 + e.radius) return true;
-      }
-      return false;
-    }
-    case 'boss_telegraph_or_ooc_2s': {
-      if (hero.outOfCombatTicks >= 20) return true;
-      for (const t of world.telegraphs) {
-        if (!t.fromHero && dist(hero.x, hero.z, t.x, t.z) <= t.radius + 0.6) {
-          return true;
-        }
-      }
-      return false;
-    }
-    case 'boss_present':
-      return world.enemies.some((e) => e.hp > 0 && e.kind === 'boss');
-    case 'enemy_low_hp':
-      return (
-        nearestEnemy !== null &&
-        dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) <= 3.0 &&
-        nearestEnemy.hp / nearestEnemy.maxHp < 0.35
-      );
-    case 'in_combat':
-      return nearestEnemy !== null && dist(hero.x, hero.z, nearestEnemy.x, nearestEnemy.z) <= 8.5;
-    case 'always':
-      return true;
-    default:
-      return false;
-  }
-}
 
 function executeSkill(
   skillId: SkillId,
@@ -79,7 +28,7 @@ function executeSkill(
     case 'whirlwind': {
       const radius = 3.2;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'whirlwind',
         x: hero.x,
         z: hero.z,
@@ -143,7 +92,7 @@ function executeSkill(
       hero.buffs.invulnTicks = 6;
       hero.lastDashTick = state.tick;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'dash',
         x: hero.x,
         z: hero.z,
@@ -182,7 +131,7 @@ function executeSkill(
     case 'battle_cry': {
       hero.buffs.battleCryTicks = 60;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'battle_cry',
         x: hero.x,
         z: hero.z,
@@ -199,7 +148,7 @@ function executeSkill(
       }
       const mult = nearestEnemy.hp / nearestEnemy.maxHp < 0.35 ? 5.0 : 3.2;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'execute',
         x: nearestEnemy.x,
         z: nearestEnemy.z,
@@ -227,7 +176,7 @@ export function runGambits(
     (slot) =>
       slot.enabled &&
       slot.skillId === 'health_potion' &&
-      evaluateCondition(slot.conditionId, world, nearest),
+      evaluateGambitCondition(slot, world, nearest),
   );
   const preHealHp = hero.hp;
   const onCooldown = hero.skillCooldowns.health_potion > 0;
@@ -235,7 +184,7 @@ export function runGambits(
   for (const slot of state.gambits) {
     if (!slot.enabled) continue;
     if ((hero.skillCooldowns[slot.skillId] ?? 0) > 0) continue;
-    if (evaluateCondition(slot.conditionId, world, nearest)) {
+    if (evaluateGambitCondition(slot, world, nearest)) {
       const fired = executeSkill(slot.skillId, state, world, nearest, rng);
       if (fired) {
         potionFired = slot.skillId === 'health_potion';

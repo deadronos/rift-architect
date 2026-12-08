@@ -6,8 +6,8 @@ A 3D isometric idle ARPG where you don't control the hero's movement—you progr
 
 - **10 Hz Headless Combat Simulation**: Runs in a dedicated Web Worker and streams render snapshots to the 3D viewport. Elapsed-time catch-up covers delayed ticks, with certified offline progress available after longer suspensions.
 - **3D Isometric Tabletop Diorama**: React Three Fiber renders a seven-mesh Draco-compressed Blender kit with instanced terrain and enemies, batched combat effects, procedural miniature animations, and an **Eco Mode** toggle (`frameloop="demand"`).
-- **Gambit AI Priority Queue**: Pair Skill Gems with tactical Conditions evaluated top-to-bottom every tick (up to 6 slots via Paragon).
-- **3-Tier Loot Filter & Crafting Bench**: Unlock rarity auto-salvage (Tier 1), stat-based `AND` keep exceptions (Tier 2), and weighted auto-equip scoring (Tier 3, with Uniques always kept for manual build-crafting).
+- **Gambit AI Priority Queue**: Pair Skill Gems with tactical conditions evaluated top-to-bottom every tick. Use a preset or combine up to three custom predicates with AND (up to 6 slots via Paragon).
+- **3-Tier Loot Filter & Crafting Bench**: Unlock rarity auto-salvage (Tier 1), stat-based `AND` keep exceptions (Tier 2), and weighted auto-equip scoring (Tier 3, with Uniques held for manual build-crafting when the bag or claim queue has room). The filter dry run shows why a rule wins and reports items lost to full storage.
 - **Rift Juicing & Streak Multiplier**: Stack risk/reward modifiers using Rift Shards and build up to `+200%` Drop Quantity on consecutive deathless clears.
 - **New Season Prestige, Paragon Tree & Heirloom Vault**: Unlock Prestige at Floor 50, earn permanent Paragon (`floor((MaxFloor - 40)^1.5)`), unlock new Hero classes, and lock 1 equipped item into the Heirloom Vault with its level requirement removed.
 - **Offline Progress & Base64 Persistence**: Analytical offline simulation based on your last 3 certified live floor clears, with `localStorage` autosave and Base64 export/import.
@@ -40,7 +40,7 @@ npm run test:smoke
 
 ## Engine architecture
 
-See the [engine module map](docs/engine-map.md) for the tick order and module boundaries.
+See the [engine module map](docs/engine-map.md) for the tick order, module boundaries, and seeded replay. Use `npm run simulate:rifts -- --seed 58 --count 1000` for headless trials or paired A/B comparisons.
 
 ## Performance profiling
 
@@ -66,3 +66,10 @@ On macOS, Blender’s executable is typically at `/Applications/Blender.app/Cont
 ## License
 
 MIT © 2026 deadronos — see [LICENSE](./LICENSE).
+
+### Share builds without sharing your run
+
+Open **Save → Share build codes**. Generate a short code to share Gambits, loot filter settings and
+Paragon picks. Codes never include your gear, progress, currencies or unlocked loot tiers. Review a
+pasted code before applying: it replaces your Gambit and filter rules and purchases any missing
+Paragon picks using your own unspent points. Applying a code never removes a purchased rank.

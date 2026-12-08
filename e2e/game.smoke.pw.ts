@@ -120,3 +120,87 @@ test('a storage quota failure is visible without blocking save export', async ({
   await expect(dialog.getByText(/Autosave failed: browser storage is full/)).toBeVisible();
   await expect(dialog.getByLabel('Current Save String')).not.toHaveValue('');
 });
+
+test('custom Gambit thresholds and AND predicates survive reload', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Pause Simulation' }).click();
+  await expect(page.getByRole('button', { name: 'Resume Simulation' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Gambits' }).click();
+  const mode = page.getByRole('combobox', { name: 'Gambit 1 condition', exact: true });
+  await mode.selectOption('custom');
+  await page.getByRole('spinbutton', { name: 'Gambit 1, condition 1 threshold (%)' }).fill('50');
+  await page.getByRole('button', { name: '+ AND', exact: true }).click();
+  await page
+    .getByRole('combobox', { name: 'Gambit 1, condition 2 subject' })
+    .selectOption('melee_count');
+  await page
+    .getByRole('spinbutton', { name: 'Gambit 1, condition 2 threshold', exact: true })
+    .fill('2');
+  await page.getByRole('button', { name: 'Apply condition', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Condition applied', exact: true })).toBeDisabled();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Resume Simulation' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Gambits' }).click();
+  await expect(mode).toHaveValue('custom');
+  await expect(
+    page.getByRole('spinbutton', { name: 'Gambit 1, condition 1 threshold (%)' }),
+  ).toHaveValue('50');
+  await expect(page.getByRole('combobox', { name: 'Gambit 1, condition 2 subject' })).toHaveValue(
+    'melee_count',
+  );
+  await expect(
+    page.getByRole('spinbutton', { name: 'Gambit 1, condition 2 threshold', exact: true }),
+  ).toHaveValue('2');
+
+  await page.getByRole('button', { name: 'Save Data' }).click();
+  const dialog = page.getByRole('dialog', { name: /Save Data/ });
+  await dialog.getByRole('button', { name: 'Share build codes' }).click();
+  await dialog.getByRole('button', { name: 'Generate build code' }).click();
+  const code = await dialog.getByLabel('Current build code').inputValue();
+  expect(code).toMatch(/^RA-B1\./);
+  const paste = dialog.getByLabel('Paste a shared build code');
+  await paste.fill('not a build');
+  await dialog.getByRole('button', { name: 'Review build' }).click();
+  await expect(dialog.getByText('Invalid or unsupported Rift Architect build code.')).toBeVisible();
+  await paste.fill(code);
+  await dialog.getByRole('button', { name: 'Review build' }).click();
+  await expect(dialog.getByText(/spends 0 unspent Paragon points/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Apply build' }).click();
+  await expect(dialog.getByText('Build applied.', { exact: true })).toBeVisible();
+});
+
+test('an older save with no Gambits can add a slot to generate a build code', async ({ page }) => {
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      btoa(
+        JSON.stringify({
+          v: 1,
+          state: { floor: 1, paused: true, gambits: [], lastSavedAt: Date.now() },
+        }),
+      ),
+    );
+  }, primary);
+  await page.goto('./');
+  const saveButton = page.getByRole('button', { name: 'Save Data' });
+  const dialog = page.getByRole('dialog', { name: /Save Data/ });
+  const sharing = dialog.getByRole('button', { name: 'Share build codes' });
+  const generate = dialog.getByRole('button', { name: 'Generate build code' });
+  await saveButton.click();
+  await sharing.click();
+  await generate.click();
+  await expect(
+    dialog.getByText('Add at least one Gambit slot before sharing your build.'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('tab', { name: 'Gambits' }).click();
+  await page.getByRole('button', { name: /Add Gambit Slot/ }).click();
+  await expect(page.getByRole('button', { name: 'Remove Gambit Slot' })).toBeDisabled();
+  await saveButton.click();
+  if ((await sharing.getAttribute('aria-expanded')) === 'false') await sharing.click();
+  await generate.click();
+  await expect(dialog.getByLabel('Current build code')).toHaveValue(/^RA-B1\./);
+});

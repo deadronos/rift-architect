@@ -1,3 +1,4 @@
+import { gameRng } from './random';
 import { TICK_SECONDS } from './data';
 import { HERO_RADIUS, pillarHitTime, walkToward } from './navigation';
 import { computeHeroStats } from './stats';
@@ -14,7 +15,7 @@ import {
   type SimWorld,
 } from './simulation/world';
 
-export { changeFloorMode, createSimWorld } from './simulation/encounter';
+export { changeFloorMode, createSimWorld, rebuildSimWorld } from './simulation/encounter';
 export {
   computeOfflineProgress,
   getCertifiedClearRate,
@@ -27,7 +28,7 @@ export {
 } from './simulation/progression';
 export { MAX_DAMAGE_NUMBERS, pushLog, type DamageNumber, type SimWorld } from './simulation/world';
 
-export function stepSimulation(state: GameState, world: SimWorld, rng = Math.random): void {
+export function stepSimulation(state: GameState, world: SimWorld, rng = gameRng(state)): void {
   if (state.paused) return;
 
   state.floorStartedAtTick ??= state.tick;

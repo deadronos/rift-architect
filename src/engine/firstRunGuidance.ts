@@ -1,4 +1,5 @@
-import { GAMBIT_CONDITIONS, SKILLS } from './data';
+import { SKILLS } from './data';
+import { describeGambitCondition } from './gambitConditions';
 import type { FloorHudSnapshot } from './simulationPresentation';
 import type { FirstRunGuidanceState, GambitSlot, GameState } from './types';
 
@@ -191,13 +192,12 @@ export function getFirstRunGuidanceSnapshot(
       guidance.editedRuleFiredAtTick ?? (inferredFired ? editedSlot.lastTriggeredTick : null);
     const fireCount = Math.max(guidance.editedRuleFireCount, firedSinceEdit ? 1 : 0);
     const skillDef = SKILLS[editedSlot.skillId];
-    const conditionDef = GAMBIT_CONDITIONS[editedSlot.conditionId];
 
     editedGambit = {
       id: editedSlot.id,
       skillName: skillDef?.name ?? editedSlot.skillId,
-      conditionLabel: conditionDef?.label ?? editedSlot.conditionId,
-      conditionShort: conditionDef?.short ?? editedSlot.conditionId,
+      conditionLabel: describeGambitCondition(editedSlot),
+      conditionShort: describeGambitCondition(editedSlot, true),
       enabled: editedSlot.enabled,
       firedSinceEdit,
       recentlyFired:

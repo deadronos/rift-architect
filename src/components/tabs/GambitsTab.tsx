@@ -1,10 +1,11 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Cpu, Plus, Trash2, Zap } from 'lucide-react';
-import { GAMBIT_CONDITIONS, SKILLS } from '../../engine/data';
+import { SKILLS } from '../../engine/data';
 import { getFirstRunGuidanceSnapshot } from '../../engine/firstRunGuidance';
 import { getMaxGambitSlots } from '../../engine/stats';
-import { GambitConditionId, SkillId } from '../../engine/types';
+import type { SkillId } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
+import { GambitConditionEditor } from './GambitConditionEditor';
 
 export const GambitsTab: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -43,6 +44,7 @@ export const GambitsTab: React.FC = () => {
               guidance.step === 'inspect_gambit' &&
               slot.id === 'gambit_2' &&
               slot.skillId === 'whirlwind' &&
+              !slot.condition &&
               slot.conditionId === 'enemies_melee_3';
             return (
               <div
@@ -111,27 +113,12 @@ export const GambitsTab: React.FC = () => {
 
                   <span className="text-xs font-bold text-amber-400 px-1">IF</span>
 
-                  {/* Condition Selector */}
-                  <div className="flex-[1.4] min-w-[180px]">
-                    <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-0.5">
-                      Condition
-                    </div>
-                    <select
-                      value={slot.conditionId}
-                      onChange={(e) =>
-                        updateGambit(slot.id, {
-                          conditionId: e.target.value as GambitConditionId,
-                        })
-                      }
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-                    >
-                      {(Object.keys(GAMBIT_CONDITIONS) as GambitConditionId[]).map((cid) => (
-                        <option key={cid} value={cid}>
-                          {GAMBIT_CONDITIONS[cid].label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <GambitConditionEditor
+                    key={JSON.stringify([slot.conditionId, slot.condition])}
+                    slot={slot}
+                    index={index}
+                    onChange={(patch) => updateGambit(slot.id, patch)}
+                  />
 
                   {/* Live status & Delete */}
                   <div className="flex items-center gap-2 ml-auto">
