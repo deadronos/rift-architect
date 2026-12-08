@@ -2,6 +2,8 @@ name: Checks
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -20,3 +22,12 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build -- --base /rift-architect/
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-smoke-diagnostics
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
