@@ -1,6 +1,6 @@
 import type { GambitCondition } from './gambitConditions';
-
 import type { RandomState } from './random';
+
 export type Rarity = 'common' | 'magic' | 'rare' | 'epic' | 'unique';
 
 export type EquipmentSlot = 'weapon' | 'helm' | 'chest' | 'gloves' | 'boots' | 'ring';

@@ -60,10 +60,13 @@ describe('seeded tick and action streams', () => {
     expect(loaded).toEqual(state);
     const reloadedWorld = rebuildSimWorld(loaded);
     expect(loaded.rngState).toBe(state.rngState);
+    expect(loaded.nextId).toBe(state.nextId);
+    expect(reloadedWorld.enemies.every((enemy) => enemy.id.startsWith('rebuilt_mob_'))).toBe(true);
     const reloadedAction = createPlayerActionHandler({ state: loaded, world: reloadedWorld });
     action(['craftReforge', item.id, false]);
     reloadedAction(['craftReforge', item.id, false]);
     expect(loaded.inventory).toEqual(state.inventory);
+    expect(nextRunId(loaded, 'itm')).toBe(nextRunId(state, 'itm'));
     expect(loaded.salvageShards).toBe(state.salvageShards);
     expect(gameRng(loaded)()).toBe(gameRng(state)());
   });

@@ -39,7 +39,7 @@ contracts.
 A fresh game receives an entropy seed once; ticks, loot, crafting, encounter
 transitions and offline rewards use its stream. Legacy saves derive a stable
 seed from saved progress. Startup reconstructs the transient encounter using
-a separate derived stream so the next gameplay draw is unchanged by loading;
+a separate derived stream and temporary IDs, so loading leaves gameplay cursors unchanged;
 a save is not an exact mid-fight snapshot. Characterization tests can inject
 their original fixture RNG to pin the existing order and number of draws.
 

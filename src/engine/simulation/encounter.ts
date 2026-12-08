@@ -227,10 +227,16 @@ export function createSimWorld(state: GameState, rng = gameRng(state)): SimWorld
 }
 
 // Saves omit transient encounters. Rebuild them deterministically on startup
-// without advancing the main stream before pending player actions are replayed.
+// without spending gameplay RNG draws or IDs before journal replay.
 export function rebuildSimWorld(state: GameState): SimWorld {
   const reconstructionRng = gameRng({ rngState: (state.rngState ^ 0x72526674) >>> 0 });
-  return createSimWorld(state, reconstructionRng);
+  const world = createSimWorld({ ...state }, reconstructionRng);
+  // Reconstructed mobs use a distinct namespace, so the next live spawn
+  // cannot reuse an ID even though the persisted sequence was not advanced.
+  for (const [index, enemy] of world.enemies.entries()) {
+    enemy.id = `rebuilt_mob_${state.nextId.toString(36)}_${index.toString(36)}`;
+  }
+  return world;
 }
 
 export function resetFloorOnRespawn(state: GameState, world: SimWorld, rng: () => number) {

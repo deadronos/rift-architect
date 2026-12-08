@@ -1,4 +1,3 @@
-import { isSeed } from './random';
 import { unzlibSync, zlibSync } from 'fflate';
 import {
   GAMBIT_CONDITIONS,
@@ -13,6 +12,7 @@ import { isClearedFloor } from './floorProgress';
 import { parseGambitCondition } from './gambitConditions';
 import { hasValidTier2RuleOptions } from './loot';
 import { hydrateRecentLootDrops } from './lootHistory';
+import { isSeed } from './random';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
 import type { ClearedFloorRange, GameState, Item } from './types';
