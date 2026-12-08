@@ -110,6 +110,7 @@ export function createInitialGameState(): GameState {
         skillLevel: 18.0,
       },
     },
+    autoSalvageGuidanceDismissed: false,
     activeRiftMods: [],
     queuedRiftMods: [],
     certifiedClears: [],

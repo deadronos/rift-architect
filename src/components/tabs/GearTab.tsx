@@ -21,6 +21,7 @@ import { computeItemScore, getItemStatValue } from '../../engine/stats';
 import { Affix, AutoEquipWeights, EquipmentSlot, Item } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 import { Dialog } from '../Dialog';
+import { AutoSalvageGuidance } from './AutoSalvageGuidance';
 import { BulkSalvageDialog } from './BulkSalvageDialog';
 import { UniqueClaimOverflow } from './UniqueClaimOverflow';
 
@@ -135,7 +136,7 @@ function EquippedComparison({
   );
 }
 
-export const GearTab: React.FC = () => {
+export const GearTab: React.FC<{ onOpenLootFilter?: () => void }> = ({ onOpenLootFilter }) => {
   const gameState = useGameStore((s) => s.gameState);
   const equipItem = useGameStore((s) => s.equipItem);
   const unequipSlot = useGameStore((s) => s.unequipSlot);
@@ -445,6 +446,8 @@ export const GearTab: React.FC = () => {
 
   return (
     <div ref={scrollContainerRef} className="h-full flex flex-col gap-4 overflow-y-auto pr-1">
+      <AutoSalvageGuidance variant="prompt" onOpenLootFilter={onOpenLootFilter} />
+
       {/* Top Row: Equipped Gear + Desktop Inspector / Crafting Bench */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* 6 Equipment Slots */}

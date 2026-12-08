@@ -9,6 +9,7 @@ import {
   SKILLS,
   STAT_META,
 } from './data';
+import { isValidAutoSalvageRarities } from './autoSalvageGuidance';
 import {
   clearGambitEditGuidanceIfRemoved,
   recordGambitEditForGuidance,
@@ -72,6 +73,11 @@ export interface PlayerActions {
   // Loot Filter
   unlockFilterTier: (tier: 1 | 2 | 3) => void;
   toggleAutoSalvageRarity: (rarity: 'common' | 'magic' | 'rare' | 'epic') => void;
+  dismissAutoSalvageGuidance: () => void;
+  applyAutoSalvageRules: (
+    rarities: GameState['lootFilter']['autoSalvageRarities'],
+    unlockTier1?: boolean,
+  ) => void;
   addTier2Rule: () => void;
   updateTier2Rule: (id: string, patch: Partial<Omit<StatFilterRule, 'id'>>) => void;
   removeTier2Rule: (id: string) => void;
@@ -372,6 +378,35 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     toggleAutoSalvageRarity: (rarity) => {
       simRuntime.state.lootFilter.autoSalvageRarities[rarity] =
         !simRuntime.state.lootFilter.autoSalvageRarities[rarity];
+    },
+
+    dismissAutoSalvageGuidance: () => {
+      simRuntime.state.autoSalvageGuidanceDismissed = true;
+    },
+
+    applyAutoSalvageRules: (rarities, unlockTier1 = false) => {
+      if (!isValidAutoSalvageRarities(rarities)) return;
+      if (typeof unlockTier1 !== 'boolean') return;
+      const s = simRuntime.state;
+      const nextRarities = {
+        common: rarities.common,
+        magic: rarities.magic,
+        rare: rarities.rare,
+        epic: rarities.epic,
+      };
+
+      if (!s.lootFilter.tier1Unlocked) {
+        if (!unlockTier1 || s.salvageShards < LOOT_FILTER_UNLOCK_COSTS.tier1) return;
+        s.salvageShards -= LOOT_FILTER_UNLOCK_COSTS.tier1;
+        s.lootFilter.tier1Unlocked = true;
+        s.lootFilter.autoSalvageRarities = nextRarities;
+        s.autoSalvageGuidanceDismissed = true;
+        pushLog(s, 'system', 'Unlocked Loot Filter Tier 1: Auto-Salvage by Rarity!');
+        return;
+      }
+
+      s.lootFilter.autoSalvageRarities = nextRarities;
+      s.autoSalvageGuidanceDismissed = true;
     },
 
     addTier2Rule: () => {

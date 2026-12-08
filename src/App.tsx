@@ -19,6 +19,7 @@ import { lazySection, OptionalSection } from './components/OptionalSection';
 import { ViewportLoading } from './components/ViewportLoading';
 import { ViewportShell } from './components/ViewportShell';
 import { GearTab } from './components/tabs/GearTab';
+import { getAutoSalvagePromptReason } from './engine/autoSalvageGuidance';
 import { HERO_CLASSES } from './engine/data';
 import { startSimulationLoop, useGameStore } from './store/gameStore';
 
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
   const saveOwnership = useGameStore((s) => s.saveOwnership);
   const retrySaveOwnership = useGameStore((s) => s.retrySaveOwnership);
   const clsDef = HERO_CLASSES[gameState.heroClass];
+  const showAutoSalvagePrompt = getAutoSalvagePromptReason(gameState) !== null;
   const xpPct = Math.min(100, Math.round((gameState.xp / Math.max(1, gameState.xpToNext)) * 100));
 
   useEffect(() => {
@@ -229,6 +231,18 @@ export const App: React.FC = () => {
                         +{gameState.uniqueClaimOverflow.length}
                       </span>
                     )}
+                    {tab.id === 'filter' && showAutoSalvagePrompt && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          title="Auto-Salvage guidance available"
+                          className="ml-0.5 text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500/25 text-amber-300 border border-amber-500/40"
+                        >
+                          !
+                        </span>
+                        <span className="sr-only"> (Auto-Salvage guidance available)</span>
+                      </>
+                    )}
                     {tab.id === 'rift' && gameState.activeRiftMods.length > 0 && (
                       <span className="ml-0.5 text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-rose-500/25 text-rose-300">
                         {gameState.activeRiftMods.length}
@@ -255,7 +269,11 @@ export const App: React.FC = () => {
                     </p>
                   }
                 >
-                  <Panel />
+                  {activeTab === 'gear' ? (
+                    <GearTab onOpenLootFilter={() => setActiveTab('filter')} />
+                  ) : (
+                    <Panel />
+                  )}
                 </OptionalSection>
               </div>
             </div>
