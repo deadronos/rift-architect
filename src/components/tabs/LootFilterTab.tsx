@@ -3,6 +3,7 @@ import { Filter, Lock, Plus, ShieldAlert, Sliders, Trash2, Unlock } from 'lucide
 import {
   EQUIPMENT_SLOTS,
   LOOT_FILTER_UNLOCK_COSTS,
+  MAX_AUTO_EQUIP_WEIGHT,
   RARITY_META,
   STAT_META,
 } from '../../engine/data';
@@ -345,7 +346,7 @@ export const LootFilterTab: React.FC = () => {
               <FilterNumberInput
                 step="0.25"
                 min={0}
-                max={25}
+                max={MAX_AUTO_EQUIP_WEIGHT}
                 value={lf.weights[stat]}
                 onValueChange={(value) => updateFilterWeight(stat, value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-amber-300"

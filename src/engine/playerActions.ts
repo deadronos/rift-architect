@@ -5,6 +5,7 @@ import {
   GAMBIT_CONDITIONS,
   INVENTORY_CAPACITY,
   LOOT_FILTER_UNLOCK_COSTS,
+  MAX_AUTO_EQUIP_WEIGHT,
   PARAGON_NODES,
   RIFT_MODIFIERS,
   SKILLS,
@@ -494,7 +495,10 @@ function bindPlayerActions(simRuntime: ActionRuntime, rng: () => number): Player
     },
 
     updateFilterWeight: (stat, value) => {
-      simRuntime.state.lootFilter.weights[stat] = Math.max(0, Math.min(25, value));
+      simRuntime.state.lootFilter.weights[stat] = Math.max(
+        0,
+        Math.min(MAX_AUTO_EQUIP_WEIGHT, value),
+      );
     },
 
     setFloorMode: (mode, farmFloor) => {

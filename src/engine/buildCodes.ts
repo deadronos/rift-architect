@@ -1,6 +1,13 @@
 import { unzlibSync, zlibSync } from 'fflate';
 import { AUTO_SALVAGE_RARITIES, isValidAutoSalvageRarities } from './autoSalvageGuidance';
-import { EQUIPMENT_SLOTS, GAMBIT_CONDITIONS, PARAGON_NODES, SKILLS, STAT_META } from './data';
+import {
+  EQUIPMENT_SLOTS,
+  GAMBIT_CONDITIONS,
+  MAX_AUTO_EQUIP_WEIGHT,
+  PARAGON_NODES,
+  SKILLS,
+  STAT_META,
+} from './data';
 import { clearGambitEditGuidanceIfRemoved } from './firstRunGuidance';
 import { parseGambitCondition } from './gambitConditions';
 import {
@@ -25,6 +32,11 @@ export const MAX_BUILD_CODE_CHARS = 12288;
 const INVALID = 'Invalid or unsupported Rift Architect build code.';
 const STALE = 'Your Paragon ranks or points changed. Review the build again.';
 const STAT_KEYS = Object.keys(STAT_META) as StatKey[];
+const maxRankState = {
+  paragonRanks: Object.fromEntries(PARAGON_NODES.map(({ id, maxRank }) => [id, maxRank])),
+};
+const MAX_GAMBIT_SLOTS = getMaxGambitSlots(maxRankState);
+const MAX_FILTER_RULES = getMaxFilterRules(maxRankState);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -153,7 +165,7 @@ function parseRules(value: unknown): BuildRules {
   if (
     !Array.isArray(gambits) ||
     gambits.length === 0 ||
-    gambits.length > 6 ||
+    gambits.length > MAX_GAMBIT_SLOTS ||
     !isRecord(filter) ||
     !hasOnlyKeys(filter, [
       'autoSalvageRarities',
@@ -165,7 +177,7 @@ function parseRules(value: unknown): BuildRules {
     !hasOnlyKeys(filter.autoSalvageRarities, AUTO_SALVAGE_RARITIES) ||
     !isValidAutoSalvageRarities(filter.autoSalvageRarities) ||
     !Array.isArray(filter.tier2Rules) ||
-    filter.tier2Rules.length > 8 ||
+    filter.tier2Rules.length > MAX_FILTER_RULES ||
     typeof filter.tier3AutoEquipEnabled !== 'boolean' ||
     !isRecord(filter.weights) ||
     !hasOnlyKeys(filter.weights, STAT_KEYS) ||
@@ -179,7 +191,12 @@ function parseRules(value: unknown): BuildRules {
   const weights = {} as AutoEquipWeights;
   for (const key of STAT_KEYS) {
     const weight = filter.weights[key];
-    if (typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0 || weight > 25) {
+    if (
+      typeof weight !== 'number' ||
+      !Number.isFinite(weight) ||
+      weight < 0 ||
+      weight > MAX_AUTO_EQUIP_WEIGHT
+    ) {
       throw new Error(INVALID);
     }
     weights[key] = weight;
@@ -220,6 +237,8 @@ function adler32(bytes: Uint8Array): number {
 }
 
 export function exportBuildCode(state: BuildState): string {
+  if (state.gambits.length === 0)
+    throw new Error('Add at least one Gambit slot before sharing your build.');
   const {
     autoSalvageRarities,
     tier2Rules,

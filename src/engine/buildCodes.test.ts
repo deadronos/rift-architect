@@ -100,6 +100,18 @@ describe('build codes', () => {
     expect(recipient.gambits[3].lastTriggeredTick).toBe(-999);
   });
 
+  it('tells players with an empty imported Gambit queue how to share their build', () => {
+    const state = createInitialGameState();
+    state.gambits = [];
+    expect(() => exportBuildCode(state)).toThrow(
+      'Add at least one Gambit slot before sharing your build.',
+    );
+    const rules = decodeBuildCode(exportBuildCode(createInitialGameState()));
+    expect(() => decodeBuildCode(encodeFixture({ ...rules, gambits: [] }))).toThrow(
+      'Invalid or unsupported Rift Architect build code.',
+    );
+  });
+
   it('rejects invalid codes, unsupported versions, unknown rules and extra save fields without changing the state', () => {
     const state = createInitialGameState();
     const before = structuredClone(state);
