@@ -14,7 +14,6 @@ function seededRun(seed: number) {
     calls += 1;
     return seed / 0x1_0000_0000;
   };
-  vi.spyOn(Math, 'random').mockImplementation(rng);
   vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
   return { rng, calls: () => calls };
 }
@@ -24,7 +23,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('simulation characterization', () => {
   it('keeps combat, reward rolls, and first portal clears in order for a seeded run', () => {
     const { rng, calls } = seededRun(0x4152);
-    const state = createInitialGameState();
+    const state = createInitialGameState({ seed: 1, rng });
     const world = createSimWorld(state, rng);
     const transitions = [];
 
@@ -57,7 +56,7 @@ describe('simulation characterization', () => {
 
   it('fires only the first ready Gambit before movement and skips later phases on lethal damage', () => {
     const { rng } = seededRun(33);
-    const state = createInitialGameState();
+    const state = createInitialGameState({ seed: 1, rng });
     const world = createSimWorld(state, rng);
     world.enemies = [];
     world.hero.hp = 1;
@@ -100,7 +99,7 @@ describe('simulation characterization', () => {
 
   it('uses the certified scale and seeded rolls for offline rewards and Push advancement', () => {
     const { rng, calls } = seededRun(45);
-    const state = createInitialGameState();
+    const state = createInitialGameState({ seed: 1, rng });
     state.floor = 4;
     state.maxFloorThisSeason = 4;
     state.certifiedClears = [1, 2, 3].map((floor) => ({

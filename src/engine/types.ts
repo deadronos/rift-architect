@@ -1,5 +1,6 @@
 import type { GambitCondition } from './gambitConditions';
 
+import type { RandomState } from './random';
 export type Rarity = 'common' | 'magic' | 'rare' | 'epic' | 'unique';
 
 export type EquipmentSlot = 'weapon' | 'helm' | 'chest' | 'gloves' | 'boots' | 'ring';
@@ -361,7 +362,7 @@ export interface DeathRecap {
   healWindows: DeathHealWindow[];
 }
 
-export interface GameState {
+export interface GameState extends RandomState {
   tick: number;
   season: number;
   heroClass: HeroClassId;

@@ -1,3 +1,4 @@
+import { isSeed } from './random';
 import { unzlibSync, zlibSync } from 'fflate';
 import {
   GAMBIT_CONDITIONS,
@@ -258,10 +259,18 @@ function decodeSave(encoded: string): { state: Partial<GameState>; pendingMutati
 }
 
 function hydrateSave(state: Partial<GameState>): GameState {
-  const defaults = createInitialGameState();
+  // Legacy saves predate a cursor. Derive a repeatable migration seed from their
+  // saved progress; never roll entropy while opening or validating a save.
+  const legacySeed = ((state.lastSavedAt ?? 0) ^ (state.tick ?? 0) ^ (state.floor ?? 1)) >>> 0;
+  const defaults = createInitialGameState({ seed: legacySeed });
   const hydrated: GameState = {
     ...defaults,
     ...state,
+    rngState: isSeed(state.rngState) ? state.rngState : defaults.rngState,
+    nextId:
+      typeof state.nextId === 'number' && Number.isSafeInteger(state.nextId) && state.nextId >= 3
+        ? state.nextId
+        : defaults.nextId,
     paragonRanks: {
       ...defaults.paragonRanks,
       ...state.paragonRanks,

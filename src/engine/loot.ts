@@ -1,3 +1,4 @@
+import type { Random } from './random';
 import {
   EQUIPMENT_SLOTS,
   INVENTORY_CAPACITY,
@@ -100,7 +101,7 @@ export function rollAffixValue(
   stat: StatKey,
   itemLevel: number,
   rarity: Rarity,
-  rng = Math.random,
+  rng: Random,
 ): number {
   const mult = RARITY_MULT[rarity];
   const poly = Math.pow(Math.max(1, itemLevel), 1.32);
@@ -140,7 +141,7 @@ export function rollRarity(
   magicFind: number,
   uniqueWeightMult = 1,
   isBoss = false,
-  rng = Math.random,
+  rng: Random,
 ): Rarity {
   // Magic Find boosts rarity roll weight without inflating drop quantity
   const mfFactor = 1 + Math.max(0, magicFind) / 100;
@@ -162,16 +163,17 @@ export function rollRarity(
 export function generateItem(
   floor: number,
   magicFind: number,
-  options?: {
+  options: {
     forcedRarity?: Rarity;
     forcedSlot?: EquipmentSlot;
     uniqueWeightMult?: number;
     isBoss?: boolean;
-    rng?: () => number;
+    rng: Random;
+    id?: string;
     lockedAffix?: Affix;
   },
 ): Item {
-  const rng = options?.rng ?? Math.random;
+  const { rng } = options;
   const rarity =
     options?.forcedRarity ??
     rollRarity(magicFind, options?.uniqueWeightMult ?? 1, options?.isBoss ?? false, rng);
@@ -200,7 +202,7 @@ export function generateItem(
     });
 
     return {
-      id: nextItemId(),
+      id: options.id ?? nextItemId(),
       name: tpl.name,
       slot: tpl.slot,
       rarity: 'unique',
@@ -252,7 +254,7 @@ export function generateItem(
   }
 
   return {
-    id: nextItemId(),
+    id: options.id ?? nextItemId(),
     name,
     slot,
     rarity,
@@ -469,11 +471,12 @@ export function processDroppedItem(state: GameState, item: Item): LootPickupResu
   return { outcome, salvageGain };
 }
 
-export function reforgeItem(item: Item, rng = Math.random, lockedAffix?: Affix): Item {
+export function reforgeItem(item: Item, rng: Random, lockedAffix?: Affix): Item {
   const regenerated = generateItem(item.itemLevel, 0, {
     forcedRarity: item.rarity,
     forcedSlot: item.slot,
     rng,
+    id: item.id,
     lockedAffix,
   });
   return {
@@ -484,13 +487,14 @@ export function reforgeItem(item: Item, rng = Math.random, lockedAffix?: Affix):
   };
 }
 
-export function upgradeItemRarity(item: Item, rng = Math.random): Item {
+export function upgradeItemRarity(item: Item, rng: Random): Item {
   const nextRarity: Rarity =
     item.rarity === 'magic' ? 'rare' : item.rarity === 'rare' ? 'epic' : item.rarity;
   const regenerated = generateItem(item.itemLevel, 0, {
     forcedRarity: nextRarity,
     forcedSlot: item.slot,
     rng,
+    id: item.id,
   });
   return {
     ...regenerated,

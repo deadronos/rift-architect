@@ -28,7 +28,7 @@ function executeSkill(
     case 'whirlwind': {
       const radius = 3.2;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'whirlwind',
         x: hero.x,
         z: hero.z,
@@ -92,7 +92,7 @@ function executeSkill(
       hero.buffs.invulnTicks = 6;
       hero.lastDashTick = state.tick;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'dash',
         x: hero.x,
         z: hero.z,
@@ -131,7 +131,7 @@ function executeSkill(
     case 'battle_cry': {
       hero.buffs.battleCryTicks = 60;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'battle_cry',
         x: hero.x,
         z: hero.z,
@@ -148,7 +148,7 @@ function executeSkill(
       }
       const mult = nearestEnemy.hp / nearestEnemy.maxHp < 0.35 ? 5.0 : 3.2;
       world.vfx.push({
-        id: nextEntityId('vfx'),
+        id: nextEntityId(state, 'vfx'),
         kind: 'execute',
         x: nearestEnemy.x,
         z: nearestEnemy.z,

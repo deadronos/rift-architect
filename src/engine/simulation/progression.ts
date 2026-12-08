@@ -1,3 +1,4 @@
+import { gameRng, newSeed, nextRunId, type Random, type RandomState } from '../random';
 import { PRESTIGE_UNLOCK_FLOOR } from '../data';
 import { createDefaultFirstRunGuidance } from '../firstRunGuidance';
 import { generateItem } from '../loot';
@@ -20,11 +21,33 @@ export function createDefaultParagonRanks(): Record<ParagonNodeId, number> {
   };
 }
 
-export function createInitialGameState(): GameState {
-  const starterWeapon = generateItem(1, 0, { forcedRarity: 'magic', forcedSlot: 'weapon' });
-  const starterChest = generateItem(1, 0, { forcedRarity: 'common', forcedSlot: 'chest' });
+function starterEquipment(state: RandomState, rng: Random) {
+  return {
+    weapon: generateItem(1, 0, {
+      forcedRarity: 'magic',
+      forcedSlot: 'weapon',
+      rng,
+      id: nextRunId(state, 'itm'),
+    }),
+    chest: generateItem(1, 0, {
+      forcedRarity: 'common',
+      forcedSlot: 'chest',
+      rng,
+      id: nextRunId(state, 'itm'),
+    }),
+  };
+}
+
+export function createInitialGameState({
+  seed = newSeed(),
+  rng,
+  savedAt = Date.now(),
+}: { seed?: number; rng?: Random; savedAt?: number } = {}): GameState {
+  const randomState = { rngState: seed >>> 0, nextId: 1 };
+  const starters = starterEquipment(randomState, rng ?? gameRng(randomState));
 
   return {
+    ...randomState,
     tick: 0,
     season: 1,
     heroClass: 'vanguard',
@@ -43,9 +66,9 @@ export function createInitialGameState(): GameState {
     totalParagonEarned: 0,
     paragonRanks: createDefaultParagonRanks(),
     equipment: {
-      weapon: starterWeapon,
+      weapon: starters.weapon,
       helm: null,
-      chest: starterChest,
+      chest: starters.chest,
       gloves: null,
       boots: null,
       ring: null,
@@ -129,7 +152,7 @@ export function createInitialGameState(): GameState {
     ecoMode: false,
     paused: false,
     simSpeed: 1,
-    lastSavedAt: Date.now(),
+    lastSavedAt: savedAt,
     totalKills: 0,
     totalDeaths: 0,
     lastDeath: null,
@@ -143,6 +166,7 @@ export function createInitialGameState(): GameState {
 export function triggerPrestige(
   state: GameState,
   nextClass: HeroClassId,
+  rng = gameRng(state),
 ): { paragonGained: number } {
   if (state.maxFloorThisSeason < PRESTIGE_UNLOCK_FLOOR) {
     return { paragonGained: 0 };
@@ -177,12 +201,11 @@ export function triggerPrestige(
   state.riftShards = 25 + seedRank * 60;
 
   // Fresh starter equipment + Heirloom carry-over (level requirement removed!)
-  const starterWeapon = generateItem(1, 0, { forcedRarity: 'magic', forcedSlot: 'weapon' });
-  const starterChest = generateItem(1, 0, { forcedRarity: 'common', forcedSlot: 'chest' });
+  const starters = starterEquipment(state, rng);
   state.equipment = {
-    weapon: starterWeapon,
+    weapon: starters.weapon,
     helm: null,
-    chest: starterChest,
+    chest: starters.chest,
     gloves: null,
     boots: null,
     ring: null,

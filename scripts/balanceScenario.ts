@@ -29,20 +29,14 @@ function freshRun(seed: number) {
     seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
     return seed / 0x1_0000_0000;
   }
-  // Starter item rolls use Math.random. Restore it immediately after initialization.
-  const originalRandom = Math.random;
-  Math.random = rng;
-  try {
-    const state = createInitialGameState();
-    const runtime = { state, world: createSimWorld(state, rng) };
-    return {
-      state,
-      act: createPlayerActionHandler(runtime),
-      step: () => stepSimulation(state, runtime.world, rng),
-    };
-  } finally {
-    Math.random = originalRandom;
-  }
+  // The balance baseline predates the saved PRNG; retain its explicit LCG stream.
+  const state = createInitialGameState({ seed: 0, rng, savedAt: 0 });
+  const runtime = { state, world: createSimWorld(state, rng) };
+  return {
+    state,
+    act: createPlayerActionHandler(runtime, rng),
+    step: () => stepSimulation(state, runtime.world, rng),
+  };
 }
 
 function projectedStats(state: GameState, item: Item) {

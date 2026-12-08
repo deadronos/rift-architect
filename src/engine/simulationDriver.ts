@@ -1,10 +1,11 @@
 import { TICK_MS } from './data';
 import { importSaveString } from './persistence';
+import { nextRandom } from './random';
 import { createPlayerActionHandler, type PlayerAction } from './playerActions';
 import {
   computeOfflineProgress,
   createInitialGameState,
-  createSimWorld,
+  rebuildSimWorld,
   stepSimulation,
 } from './simulation';
 import {
@@ -79,7 +80,7 @@ export function createSimulationDriver(
   const queuedCommands: Exclude<SimulationCommand, { type: 'init' }>[] = [];
 
   function initRuntime(state: GameState) {
-    const next = { state, world: createSimWorld(state) };
+    const next = { state, world: rebuildSimWorld(state) };
     return Object.assign(next, { applyAction: createPlayerActionHandler(next) });
   }
 
@@ -150,7 +151,7 @@ export function createSimulationDriver(
       if (pendingOfflineMs >= MIN_OFFLINE_MS) {
         const previousFloor = state.floor;
         report = computeOfflineProgress(state, pendingOfflineMs / 1000);
-        if (state.floor !== previousFloor) runtime.world = createSimWorld(state);
+        if (state.floor !== previousFloor) runtime.world = rebuildSimWorld(state);
         pendingOfflineMs = 0;
       }
     }
@@ -224,7 +225,10 @@ export function createSimulationDriver(
     try {
       const state =
         mutation.encoded === undefined
-          ? createInitialGameState()
+          ? createInitialGameState({
+              seed: Math.floor(nextRandom({ rngState: runtime.state.rngState }) * 0x1_0000_0000),
+              savedAt: lastWake.wallMs,
+            })
           : importSaveString(mutation.encoded);
       runtime = initRuntime(state);
       return { type: 'import-result', requestId: mutation.mutationId, ok: true };

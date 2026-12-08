@@ -13,7 +13,7 @@ import {
   type SaveOwnershipController,
   type SaveOwnershipStatus,
 } from '../engine/saveOwnership';
-import { createInitialGameState, createSimWorld } from '../engine/simulation';
+import { createInitialGameState, rebuildSimWorld } from '../engine/simulation';
 import {
   createScheduledSimulation,
   type Checkpoint,
@@ -33,7 +33,7 @@ const initialRead = inspectLocalStorageSave();
 const initialLoaded = initialRead.kind === 'loaded' ? initialRead.save : null;
 let baseState = initialLoaded?.state ?? createInitialGameState();
 let baseElapsedSeconds = initialLoaded?.elapsedSeconds ?? 0;
-const initialWorld = createSimWorld(baseState);
+const initialWorld = rebuildSimWorld({ ...baseState });
 
 // R3F reads snapshots directly from its frame callback, independently of Zustand.
 const presentation = {
@@ -367,7 +367,7 @@ function startOwnedSimulation(read: Extract<StorageSaveRead, { kind: 'loaded' | 
   nextRequestId =
     pendingMutations.reduce((id, mutation) => Math.max(id, mutation.mutationId), 0) + 1;
 
-  const freshWorld = createSimWorld(baseState);
+  const freshWorld = rebuildSimWorld({ ...baseState });
   presentation.frame = buildRenderFrame(baseState, freshWorld);
   presentation.receivedAt = performance.now();
   notifyRenderSync();

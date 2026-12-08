@@ -1,3 +1,4 @@
+import { gameRng, nextRunId } from './random';
 import {
   CRAFTING_COSTS,
   EQUIPMENT_SLOTS,
@@ -109,7 +110,7 @@ export type PlayerAction = {
 
 type ActionRuntime = { state: GameState; world: SimWorld };
 
-function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
+function bindPlayerActions(simRuntime: ActionRuntime, rng: () => number): PlayerActions {
   return {
     toggleEcoMode: () => {
       simRuntime.state.ecoMode = !simRuntime.state.ecoMode;
@@ -238,7 +239,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
         if (!lockedAffix) return;
       }
 
-      const reforged = reforgeItem(item, Math.random, lockedAffix);
+      const reforged = reforgeItem(item, rng, lockedAffix);
       s.salvageShards -= cost;
       if (slot) s.equipment[slot] = reforged;
       else s.inventory[index] = reforged;
@@ -268,7 +269,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
             : Infinity;
       if (s.salvageShards < cost) return;
       s.salvageShards -= cost;
-      const upgraded = upgradeItemRarity(found.item);
+      const upgraded = upgradeItemRarity(found.item, rng);
       if ('slot' in found && found.slot) {
         s.equipment[found.slot] = upgraded;
       } else if ('idx' in found && found.idx !== undefined) {
@@ -294,7 +295,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
       const maxSlots = getMaxGambitSlots(s);
       if (s.gambits.length >= maxSlots) return;
       const newSlot = {
-        id: `gambit_${Date.now().toString(36)}`,
+        id: nextRunId(s, 'gambit'),
         enabled: true,
         skillId: 'chain_lightning' as const,
         conditionId: 'in_combat' as const,
@@ -432,7 +433,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     addTier2Rule: () => {
       const s = simRuntime.state;
       if (s.lootFilter.tier2Rules.length >= getMaxFilterRules(s)) return;
-      const baseId = `rule_${Date.now().toString(36)}`;
+      const baseId = nextRunId(s, 'rule');
       let id = baseId;
       for (let suffix = 1; s.lootFilter.tier2Rules.some((rule) => rule.id === id); suffix++) {
         id = `${baseId}_${suffix}`;
@@ -496,7 +497,7 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
     },
 
     setFloorMode: (mode, farmFloor) => {
-      simRuntime.world = changeFloorMode(simRuntime.state, simRuntime.world, mode, farmFloor);
+      simRuntime.world = changeFloorMode(simRuntime.state, simRuntime.world, mode, farmFloor, rng);
     },
 
     dismissPushFarmGuidance: (reason) => {
@@ -538,9 +539,9 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     performPrestige: (nextClass) => {
       const s = simRuntime.state;
-      const res = triggerPrestige(s, nextClass);
+      const res = triggerPrestige(s, nextClass, rng);
       if (res.paragonGained <= 0) return;
-      simRuntime.world = createSimWorld(s);
+      simRuntime.world = createSimWorld(s, rng);
     },
 
     dismissFirstRunGuidance: () => {
@@ -549,8 +550,11 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
   };
 }
 
-export function createPlayerActionHandler(runtime: ActionRuntime): (action: PlayerAction) => void {
-  const handlers = bindPlayerActions(runtime);
+export function createPlayerActionHandler(
+  runtime: ActionRuntime,
+  rng = gameRng(runtime.state),
+): (action: PlayerAction) => void {
+  const handlers = bindPlayerActions(runtime, rng);
   return ([name, ...args]) => {
     if (!Object.hasOwn(handlers, name)) return;
     // Each action tuple couples its name with the corresponding handler's parameter list.

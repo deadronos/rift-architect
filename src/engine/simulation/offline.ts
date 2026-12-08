@@ -1,3 +1,5 @@
+import { publishLootReceipt } from '../lootReceiptObserver';
+import { gameRng, nextRunId } from '../random';
 import { MAX_STREAK_STACKS } from '../data';
 import { generateItem, processDroppedItem } from '../loot';
 import { computeHeroStats, monsterHpForFloor, xpRequiredForLevel } from '../stats';
@@ -59,7 +61,7 @@ export function getOfflineClearHistory(state: GameState): readonly FloorClearRec
 export function computeOfflineProgress(
   state: GameState,
   elapsedSeconds: number,
-  rng = Math.random,
+  rng = gameRng(state),
 ): OfflineReport | null {
   const farming = state.floorMode === 'farm';
   const clears = getOfflineClearHistory(state);
@@ -121,8 +123,9 @@ export function computeOfflineProgress(
   let salvageShardsGained = 0;
 
   for (let i = 0; i < itemRolls; i++) {
-    const item = generateItem(certifiedFloor, magicFind, { rng });
+    const item = generateItem(certifiedFloor, magicFind, { rng, id: nextRunId(state, 'itm') });
     const res = processDroppedItem(state, item);
+    publishLootReceipt(state, res.outcome);
     salvageShardsGained += res.salvageGain;
     if (res.outcome === 'salvaged') {
       itemsSalvaged += 1;
