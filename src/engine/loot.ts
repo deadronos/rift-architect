@@ -296,6 +296,13 @@ function getTier2Keep(
 ): (FilterDecision & { action: 'keep' }) | undefined {
   if (!filter.tier2Unlocked) return;
   for (const [index, rule] of filter.tier2Rules.entries()) {
+    // Older imports may carry obsolete stat names. Ignore those rules rather
+    // than failing a pickup while constructing the reason shown in preview.
+    if (
+      !Object.hasOwn(STAT_META, rule.stat1) ||
+      (rule.useSecondStat && !Object.hasOwn(STAT_META, rule.stat2))
+    )
+      continue;
     if (rarityIndex(item.rarity) < rarityIndex(rule.minRarity)) continue;
     if (rule.slot != null && item.slot !== rule.slot) continue;
 
