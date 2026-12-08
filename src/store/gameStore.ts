@@ -176,6 +176,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   activateRiftMod: (modId) => sendAction('activateRiftMod', modId),
   buyParagonNode: (nodeId) => sendAction('buyParagonNode', nodeId),
   performPrestige: (nextClass) => sendAction('performPrestige', nextClass),
+  dismissFirstRunGuidance: () => sendAction('dismissFirstRunGuidance'),
   getExportString: () => {
     const active = connection;
     if (!active || !ownership?.isActiveWriter()) {

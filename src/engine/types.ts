@@ -304,6 +304,15 @@ export interface OfflineReport {
 export type FloorMode = 'push' | 'farm';
 export type ClearedFloorRange = [first: number, last: number];
 
+export interface FirstRunGuidanceState {
+  dismissed: boolean;
+  firstBossDefeated: boolean;
+  editedGambitId: string | null;
+  editedAtTick: number | null;
+  editedRuleFiredAtTick: number | null;
+  editedRuleFireCount: number;
+}
+
 export interface GameState {
   tick: number;
   season: number;
@@ -342,4 +351,5 @@ export interface GameState {
   totalKills: number;
   totalDeaths: number;
   totalItemsSalvaged: number;
+  firstRunGuidance: FirstRunGuidanceState;
 }

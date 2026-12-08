@@ -1,3 +1,4 @@
+import { markFirstBossDefeated } from '../firstRunGuidance';
 import { generateItem } from '../loot';
 import {
   computeHeroStats,
@@ -211,6 +212,7 @@ export function handleEnemyDeath(
 
   if (enemy.kind === 'boss') {
     world.floorData.bossDefeated = true;
+    markFirstBossDefeated(state);
     pushLog(state, 'boss', `${enemy.name} slain! Portal to Floor ${nextFloor(state)} opened.`);
   }
 }

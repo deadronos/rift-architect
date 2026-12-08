@@ -1,5 +1,6 @@
 import { unzlibSync, zlibSync } from 'fflate';
 import { RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
@@ -145,6 +146,14 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     state.lootFilter?.tier2Rules,
   ];
   if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
+  if (
+    state.firstRunGuidance !== undefined &&
+    (!state.firstRunGuidance ||
+      typeof state.firstRunGuidance !== 'object' ||
+      Array.isArray(state.firstRunGuidance))
+  ) {
+    return false;
+  }
   return (
     state.lootFilter?.tier2Rules?.every(
       (rule) =>
@@ -218,6 +227,7 @@ function hydrateSave(state: Partial<GameState>): GameState {
   hydrated.autoSalvageGuidanceDismissed = Boolean(state.autoSalvageGuidanceDismissed);
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
+  hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
   return hydrated;
 }
 
