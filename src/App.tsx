@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   AlertTriangle,
   Cpu,
@@ -12,6 +12,7 @@ import {
   Shield,
   Sparkles,
 } from 'lucide-react';
+import { CombatAnnouncements } from './components/CombatAnnouncements';
 import { FirstRunGuidanceBanner } from './components/FirstRunGuidanceBanner';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
 import { SaveRecoveryDialog } from './components/SaveRecoveryDialog';
@@ -59,8 +60,35 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('gear');
-  const Panel = PANELS[activeTab];
-  const panelLabel = TABS.find((tab) => tab.id === activeTab)?.label ?? activeTab;
+  const tabsId = useId();
+
+  function focusTab(id: TabId) {
+    setActiveTab(id);
+    document.getElementById(`${tabsId}-tab-${id}`)?.focus();
+  }
+
+  function handleTabKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = (index - 1 + TABS.length) % TABS.length;
+        break;
+      case 'ArrowRight':
+        next = (index + 1) % TABS.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = TABS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    focusTab(TABS[next]!.id);
+  }
   const [showSaveModal, setShowSaveModal] = useState(false);
 
   const gameState = useGameStore((s) => s.gameState);
@@ -200,23 +228,28 @@ export const App: React.FC = () => {
               aria-label="Workspace sections"
               className="shrink-0 flex flex-wrap lg:flex-nowrap items-center gap-1 lg:overflow-x-auto px-2 py-1.5 lg:px-4 lg:pt-3 lg:pb-0 border-b border-slate-800/90 bg-[#0e121b]"
             >
-              {TABS.map((tab) => {
+              {TABS.map((tab, index) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
                     type="button"
+                    id={`${tabsId}-tab-${tab.id}`}
                     role="tab"
+                    aria-controls={`${tabsId}-panel-${tab.id}`}
                     aria-selected={isActive}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`shrink-0 whitespace-nowrap px-2 py-1.5 lg:px-3.5 lg:py-2.5 text-[11px] lg:text-xs font-semibold rounded-md lg:rounded-b-none lg:rounded-t-lg border lg:border-b-0 flex items-center gap-1.5 transition cursor-pointer lg:-mb-px ${
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => focusTab(tab.id)}
+                    onKeyDown={(event) => handleTabKey(event, index)}
+                    className={`shrink-0 whitespace-nowrap px-2 py-1.5 lg:px-3.5 lg:py-2.5 text-[11px] lg:text-xs font-semibold rounded-md lg:rounded-b-none lg:rounded-t-lg border lg:border-b-0 flex items-center gap-1.5 transition cursor-pointer lg:-mb-px focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400 ${
                       isActive
                         ? 'bg-[#0c0f16] border-slate-700 lg:border-slate-800/90 text-amber-300'
                         : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                     }`}
                   >
                     <Icon
+                      aria-hidden="true"
                       className={`w-3.5 h-3.5 ${isActive ? 'text-amber-400' : 'text-slate-500'}`}
                     />
                     {tab.label}
@@ -255,33 +288,54 @@ export const App: React.FC = () => {
               })}
             </nav>
 
-            {/* Active Workspace Content */}
-            <div className="flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden flex flex-col gap-2.5 sm:gap-3">
-              <FirstRunGuidanceBanner
-                activeTab={activeTab}
-                onOpenGambits={() => setActiveTab('gambits')}
-              />
-              <PushFarmGuidance onOpenTab={setActiveTab} />
-              <div className="flex-1 min-h-0 overflow-hidden">
-                <OptionalSection
-                  key={activeTab}
-                  label={panelLabel}
-                  loading={
-                    <p role="status" className="text-xs text-slate-400">
-                      Loading {panelLabel}…
-                    </p>
+            {TABS.map(({ id, label }) => {
+              const isActive = activeTab === id;
+              const Panel = id === 'gear' ? null : PANELS[id];
+              return (
+                <div
+                  key={id}
+                  id={`${tabsId}-panel-${id}`}
+                  role="tabpanel"
+                  aria-labelledby={`${tabsId}-tab-${id}`}
+                  hidden={!isActive}
+                  tabIndex={isActive ? 0 : undefined}
+                  className={
+                    isActive
+                      ? 'flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden flex flex-col gap-2.5 sm:gap-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400'
+                      : undefined
                   }
                 >
-                  {activeTab === 'gear' ? (
-                    <GearTab onOpenLootFilter={() => setActiveTab('filter')} />
-                  ) : (
-                    <Panel />
+                  {isActive && (
+                    <>
+                      <FirstRunGuidanceBanner
+                        activeTab={activeTab}
+                        onOpenGambits={() => focusTab('gambits')}
+                      />
+                      <PushFarmGuidance onOpenTab={focusTab} />
+                      <div className="flex-1 min-h-0 overflow-hidden">
+                        <OptionalSection
+                          label={label}
+                          loading={
+                            <p role="status" className="text-xs text-slate-400">
+                              Loading {label}…
+                            </p>
+                          }
+                        >
+                          {Panel ? (
+                            <Panel />
+                          ) : (
+                            <GearTab onOpenLootFilter={() => focusTab('filter')} />
+                          )}
+                        </OptionalSection>
+                      </div>
+                    </>
                   )}
-                </OptionalSection>
-              </div>
-            </div>
+                </div>
+              );
+            })}
           </section>
         </main>
+        <CombatAnnouncements />
       </div>
 
       {showSaveModal && <SaveModal onClose={() => setShowSaveModal(false)} />}
