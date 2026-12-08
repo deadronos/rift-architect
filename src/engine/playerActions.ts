@@ -8,6 +8,7 @@ import {
   STAT_META,
 } from './data';
 import { getSalvageValue, hasValidTier2RuleOptions, reforgeItem, upgradeItemRarity } from './loot';
+import { dismissPushFarmGuidanceState } from './pushFarmGuidance';
 import {
   changeFloorMode,
   createSimWorld,
@@ -31,6 +32,7 @@ import type {
   GameState,
   HeroClassId,
   ParagonNodeId,
+  PushFarmGuidanceReason,
   RiftModifierId,
   SkillId,
   StatFilterRule,
@@ -75,6 +77,7 @@ export interface PlayerActions {
   // Rift Mods
   activateRiftMod: (modId: RiftModifierId) => void;
   setFloorMode: (mode: FloorMode, farmFloor?: number) => void;
+  dismissPushFarmGuidance: (reason?: PushFarmGuidanceReason) => void;
 
   // Paragon & Prestige
   buyParagonNode: (nodeId: ParagonNodeId) => void;
@@ -410,6 +413,13 @@ function bindPlayerActions(simRuntime: ActionRuntime): PlayerActions {
 
     setFloorMode: (mode, farmFloor) => {
       simRuntime.world = changeFloorMode(simRuntime.state, simRuntime.world, mode, farmFloor);
+    },
+
+    dismissPushFarmGuidance: (reason) => {
+      if (reason !== undefined && reason !== 'first_unlock' && reason !== 'repeated_deaths') {
+        return;
+      }
+      dismissPushFarmGuidanceState(simRuntime.state, reason);
     },
 
     activateRiftMod: (modId) => {

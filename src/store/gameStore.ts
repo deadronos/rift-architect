@@ -168,6 +168,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleTier3AutoEquip: () => sendAction('toggleTier3AutoEquip'),
   updateFilterWeight: (stat, value) => sendAction('updateFilterWeight', stat, value),
   setFloorMode: (mode, farmFloor) => sendAction('setFloorMode', mode, farmFloor),
+  dismissPushFarmGuidance: (reason) => {
+    if (reason === undefined) sendAction('dismissPushFarmGuidance');
+    else sendAction('dismissPushFarmGuidance', reason);
+  },
   activateRiftMod: (modId) => sendAction('activateRiftMod', modId),
   buyParagonNode: (nodeId) => sendAction('buyParagonNode', nodeId),
   performPrestige: (nextClass) => sendAction('performPrestige', nextClass),

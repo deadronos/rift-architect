@@ -1,5 +1,6 @@
 import { PRESTIGE_UNLOCK_FLOOR } from '../data';
 import { generateItem } from '../loot';
+import { createDefaultPushFarmGuidanceState } from '../pushFarmGuidance';
 import { computeParagonYield, xpRequiredForLevel } from '../stats';
 import type { GameState, HeroClassId, ParagonNodeId } from '../types';
 import { pushLog } from './world';
@@ -114,6 +115,7 @@ export function createInitialGameState(): GameState {
     certifiedClears: [],
     floorStartedAtTick: null,
     floorDeaths: 0,
+    pushFarmGuidance: createDefaultPushFarmGuidanceState(),
     log: [
       {
         id: 'log_init',

@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
+import { PushFarmGuidance } from './components/PushFarmGuidance';
 import { TelemetryAndLog } from './components/TelemetryAndLog';
 import { lazySection, OptionalSection } from './components/OptionalSection';
 import { ViewportLoading } from './components/ViewportLoading';
@@ -239,18 +240,21 @@ export const App: React.FC = () => {
             </nav>
 
             {/* Active Workspace Content */}
-            <div className="flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden">
-              <OptionalSection
-                key={activeTab}
-                label={panelLabel}
-                loading={
-                  <p role="status" className="text-xs text-slate-400">
-                    Loading {panelLabel}…
-                  </p>
-                }
-              >
-                <Panel />
-              </OptionalSection>
+            <div className="flex-1 min-h-0 p-2.5 sm:p-4 overflow-hidden flex flex-col gap-2.5 sm:gap-3">
+              <PushFarmGuidance onOpenTab={setActiveTab} />
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <OptionalSection
+                  key={activeTab}
+                  label={panelLabel}
+                  loading={
+                    <p role="status" className="text-xs text-slate-400">
+                      Loading {panelLabel}…
+                    </p>
+                  }
+                >
+                  <Panel />
+                </OptionalSection>
+              </div>
             </div>
           </section>
         </main>

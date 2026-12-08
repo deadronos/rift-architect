@@ -7,6 +7,7 @@ import {
 } from '../data';
 import { isClearedFloor, recordClearedFloor } from '../floorProgress';
 import { processDroppedItem } from '../loot';
+import { recordFarmModeChosen } from '../pushFarmGuidance';
 import { findSpawn } from '../navigation';
 import {
   computeHeroStats,
@@ -289,6 +290,7 @@ export function changeFloorMode(
 
   if (mode === state.floorMode && target === state.floor) return world;
   state.floorMode = mode;
+  if (mode === 'farm') recordFarmModeChosen(state);
   if (target === state.floor) return world;
 
   collectGroundLoot(state, world);

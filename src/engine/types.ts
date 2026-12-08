@@ -303,6 +303,13 @@ export interface OfflineReport {
 
 export type FloorMode = 'push' | 'farm';
 export type ClearedFloorRange = [first: number, last: number];
+export type PushFarmGuidanceReason = 'first_unlock' | 'repeated_deaths';
+
+export interface PushFarmGuidanceState {
+  dismissedFirstUnlock: boolean;
+  dismissedRepeatedDeaths: boolean;
+  hasChosenFarmMode: boolean;
+}
 
 export interface GameState {
   tick: number;
@@ -333,6 +340,7 @@ export interface GameState {
   certifiedClears: FloorClearRecord[];
   floorStartedAtTick: number | null;
   floorDeaths: number;
+  pushFarmGuidance: PushFarmGuidanceState;
   log: CombatLogEntry[];
   ecoMode: boolean;
   paused: boolean;
