@@ -1,12 +1,12 @@
 import { unzlibSync, zlibSync } from 'fflate';
-import { RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { HERO_CLASSES, RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
 import { hydrateLastDeath } from './deathRecap';
 import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
 import { createInitialGameState } from './simulation';
 import type { SavedMutation } from './simulationDriver';
-import type { ClearedFloorRange, GameState } from './types';
+import type { ClearedFloorRange, GameState, Item } from './types';
 
 const STORAGE_KEY = 'rift_architect_save_v1';
 const BACKUP_KEY = 'rift_architect_save_backup_v1';
@@ -96,12 +96,41 @@ export function exportSaveString(state: GameState, savedAt = Date.now()): string
   return encodeSave(state, savedAt, []);
 }
 
+function hasUsableItemShape(item: Item): boolean {
+  return Boolean(
+    item &&
+    typeof item.id === 'string' &&
+    typeof item.name === 'string' &&
+    Array.isArray(item.affixes) &&
+    item.affixes.every(
+      (affix) => affix && typeof affix.stat === 'string' && Number.isFinite(affix.value),
+    ),
+  );
+}
+
 function isValidSaveState(state: Partial<GameState> | undefined): state is Partial<GameState> {
   if (
     !state ||
     typeof state.floor !== 'number' ||
     !Number.isSafeInteger(state.floor) ||
     state.floor < 1
+  ) {
+    return false;
+  }
+
+  // Legacy saves may omit fields, but malformed values must not crash the app
+  // before the recovery dialog can protect the stored bytes.
+  if (
+    (state.heroClass !== undefined &&
+      (typeof state.heroClass !== 'string' || !Object.hasOwn(HERO_CLASSES, state.heroClass))) ||
+    (state.simSpeed !== undefined && ![1, 2, 4].includes(state.simSpeed)) ||
+    ![
+      state.level,
+      state.lastSavedAt,
+      state.salvageShards,
+      state.riftShards,
+      state.paragonPoints,
+    ].every((value) => value === undefined || Number.isFinite(value))
   ) {
     return false;
   }
@@ -156,6 +185,20 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     return false;
   }
   if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
+  if (
+    !(state.inventory?.every(hasUsableItemShape) ?? true) ||
+    !Object.values(state.equipment ?? {}).every(
+      (item) => item === null || hasUsableItemShape(item),
+    ) ||
+    (state.heirloomItem != null && !hasUsableItemShape(state.heirloomItem)) ||
+    !(
+      state.log?.every(
+        (entry) => entry && typeof entry.id === 'string' && typeof entry.message === 'string',
+      ) ?? true
+    )
+  ) {
+    return false;
+  }
   if (
     state.firstRunGuidance !== undefined &&
     (!state.firstRunGuidance ||
@@ -222,7 +265,7 @@ function hydrateSave(state: Partial<GameState>): GameState {
   }
   hydrated.uniqueClaimOverflow = Array.isArray(state.uniqueClaimOverflow)
     ? state.uniqueClaimOverflow
-        .filter((item) => item && typeof item === 'object' && item.rarity === 'unique')
+        .filter((item) => hasUsableItemShape(item) && item.rarity === 'unique')
         .slice(0, UNIQUE_CLAIM_OVERFLOW_CAPACITY)
     : [];
   hydrated.activeRiftMods = [...new Set(hydrated.activeRiftMods)].filter(

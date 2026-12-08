@@ -38,7 +38,11 @@ test('production build starts a worker, clears Floor 1, and resumes an imported 
   const fast = page.getByRole('button', { name: '4x', exact: true });
   await fast.click();
   await expect(fast).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Cleared Floor 1 in', { exact: false }).first()).toBeVisible({
+  await expect(
+    page
+      .getByRole('log', { name: 'Combat announcements' })
+      .getByText('Cleared Floor 1 in', { exact: false }),
+  ).toBeVisible({
     timeout: 35_000,
   });
   await page.getByRole('button', { name: 'Pause Simulation' }).click();
@@ -53,7 +57,8 @@ test('production build starts a worker, clears Floor 1, and resumes an imported 
   await dialog.getByRole('button', { name: 'Import Save' }).click();
   await expect(dialog.getByText('Save imported successfully!')).toBeVisible();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText('Cleared Floor 1 in', { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resume Simulation' })).toBeVisible();
+  await expect(page.getByText('Floor 2', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Resume Simulation' }).click();
   await expect(page.getByRole('button', { name: 'Pause Simulation' })).toBeVisible();
   await expect(page.getByText('Cleared Floor 2 in', { exact: false }).first()).toBeVisible({

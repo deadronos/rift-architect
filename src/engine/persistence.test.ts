@@ -104,6 +104,9 @@ describe('Save persistence', () => {
       { ...state, floor: 0 },
       { ...state, inventory: null },
       { ...state, xpToNext: 0 },
+      { ...state, heroClass: 'missing-class' },
+      { ...state, inventory: [null] },
+      { ...state, simSpeed: 0 },
     ]) {
       expect(() => importSaveString(legacySave(invalidState))).toThrow(
         'Invalid Rift Architect save string',
