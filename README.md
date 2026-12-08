@@ -30,6 +30,14 @@ Use Node.js 22.12 or newer within the Node 22 LTS line to match CI.
 - `npm run lint` — Run Oxlint
 - `npm run format` / `npm run format:check` — Apply or check Oxfmt formatting
 
+Run the production browser smoke tests locally:
+
+```bash
+npx playwright install chromium
+npm run build -- --base /rift-architect/
+npm run test:smoke
+```
+
 ## Engine architecture
 
 See the [engine module map](docs/engine-map.md) for the tick order and module boundaries.
