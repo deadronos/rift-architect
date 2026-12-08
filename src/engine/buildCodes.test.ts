@@ -190,6 +190,19 @@ describe('build codes', () => {
     expect(recipient.salvageShards).toBe(0);
   });
 
+  it('a fresh build code keeps the normal auto-equip default when Tier 3 is later unlocked', () => {
+    const state = createInitialGameState();
+    const code = exportBuildCode(state);
+    expect(decodeBuildCode(code).filter.tier3AutoEquipEnabled).toBe(true);
+    expect(applyBuildCode(state, code, 0)).toEqual({ ok: true });
+    expect(state.lootFilter).toMatchObject({
+      tier3Unlocked: false,
+      tier3AutoEquipEnabled: false,
+      tier3AutoEquipOnUnlock: true,
+    });
+    expect(exportBuildCode(state)).toBe(code);
+  });
+
   it('replays a durable build mutation exactly once and reports a separate worker result', () => {
     const state = createInitialGameState();
     state.paused = true;

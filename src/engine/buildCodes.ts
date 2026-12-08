@@ -220,7 +220,14 @@ function adler32(bytes: Uint8Array): number {
 }
 
 export function exportBuildCode(state: BuildState): string {
-  const { autoSalvageRarities, tier2Rules, tier3AutoEquipEnabled, weights } = state.lootFilter;
+  const {
+    autoSalvageRarities,
+    tier2Rules,
+    tier3Unlocked,
+    tier3AutoEquipEnabled,
+    tier3AutoEquipOnUnlock,
+    weights,
+  } = state.lootFilter;
   const paragon: BuildRules['paragon'] = {};
   for (const { id } of PARAGON_NODES) {
     if (state.paragonRanks[id] > 0) paragon[id] = state.paragonRanks[id];
@@ -235,7 +242,9 @@ export function exportBuildCode(state: BuildState): string {
         epic: autoSalvageRarities.epic,
       },
       tier2Rules: tier2Rules.map(selectFilterRule),
-      tier3AutoEquipEnabled,
+      tier3AutoEquipEnabled: tier3Unlocked
+        ? tier3AutoEquipEnabled
+        : (tier3AutoEquipOnUnlock ?? true),
       weights: Object.fromEntries(STAT_KEYS.map((key) => [key, weights[key]])),
     },
     paragon,
@@ -362,7 +371,10 @@ export function applyBuildCode(
       })),
     };
     if (lootFilter.tier3Unlocked) delete lootFilter.tier3AutoEquipOnUnlock;
-    else lootFilter.tier3AutoEquipOnUnlock = plan.rules.filter.tier3AutoEquipEnabled;
+    else {
+      lootFilter.tier3AutoEquipOnUnlock = plan.rules.filter.tier3AutoEquipEnabled;
+      lootFilter.tier3AutoEquipEnabled = false;
+    }
     state.lootFilter = lootFilter;
     state.paragonRanks = plan.ranks;
     state.paragonPoints -= plan.cost;

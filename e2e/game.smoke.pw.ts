@@ -152,4 +152,20 @@ test('custom Gambit thresholds and AND predicates survive reload', async ({ page
   await expect(
     page.getByRole('spinbutton', { name: 'Gambit 1, condition 2 threshold', exact: true }),
   ).toHaveValue('2');
+
+  await page.getByRole('button', { name: 'Save Data' }).click();
+  const dialog = page.getByRole('dialog', { name: /Save Data/ });
+  await dialog.getByRole('button', { name: 'Share build codes' }).click();
+  await dialog.getByRole('button', { name: 'Generate build code' }).click();
+  const code = await dialog.getByLabel('Current build code').inputValue();
+  expect(code).toMatch(/^RA-B1\./);
+  const paste = dialog.getByLabel('Paste a shared build code');
+  await paste.fill('not a build');
+  await dialog.getByRole('button', { name: 'Review build' }).click();
+  await expect(dialog.getByText('Invalid or unsupported Rift Architect build code.')).toBeVisible();
+  await paste.fill(code);
+  await dialog.getByRole('button', { name: 'Review build' }).click();
+  await expect(dialog.getByText(/spends 0 unspent Paragon points/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Apply build' }).click();
+  await expect(dialog.getByText('Build applied.', { exact: true })).toBeVisible();
 });
