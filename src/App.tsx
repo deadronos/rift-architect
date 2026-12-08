@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FirstRunGuidanceBanner } from './components/FirstRunGuidanceBanner';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
+import { PushFarmGuidance } from './components/PushFarmGuidance';
 import { TelemetryAndLog } from './components/TelemetryAndLog';
 import { lazySection, OptionalSection } from './components/OptionalSection';
 import { ViewportLoading } from './components/ViewportLoading';
@@ -259,6 +260,7 @@ export const App: React.FC = () => {
                 activeTab={activeTab}
                 onOpenGambits={() => setActiveTab('gambits')}
               />
+              <PushFarmGuidance onOpenTab={setActiveTab} />
               <div className="flex-1 min-h-0 overflow-hidden">
                 <OptionalSection
                   key={activeTab}

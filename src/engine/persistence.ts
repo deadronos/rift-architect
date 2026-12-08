@@ -145,6 +145,14 @@ function isValidSaveState(state: Partial<GameState> | undefined): state is Parti
     state.log,
     state.lootFilter?.tier2Rules,
   ];
+  if (
+    state.pushFarmGuidance !== undefined &&
+    (!state.pushFarmGuidance ||
+      typeof state.pushFarmGuidance !== 'object' ||
+      Array.isArray(state.pushFarmGuidance))
+  ) {
+    return false;
+  }
   if (!collections.every((value) => value === undefined || Array.isArray(value))) return false;
   if (
     state.firstRunGuidance !== undefined &&
@@ -228,6 +236,12 @@ function hydrateSave(state: Partial<GameState>): GameState {
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
   hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
+  hydrated.pushFarmGuidance = {
+    dismissedFirstUnlock: Boolean(state.pushFarmGuidance?.dismissedFirstUnlock),
+    dismissedRepeatedDeaths: Boolean(state.pushFarmGuidance?.dismissedRepeatedDeaths),
+    hasChosenFarmMode:
+      Boolean(state.pushFarmGuidance?.hasChosenFarmMode) || hydrated.floorMode === 'farm',
+  };
   return hydrated;
 }
 
