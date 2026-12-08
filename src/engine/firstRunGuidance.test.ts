@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  getFirstRunGuidanceSnapshot,
-  RECENTLY_FIRED_WINDOW_TICKS,
-} from './firstRunGuidance';
+import { getFirstRunGuidanceSnapshot, RECENTLY_FIRED_WINDOW_TICKS } from './firstRunGuidance';
 import { exportSaveString, importSaveString } from './persistence';
 import { createPlayerActionHandler } from './playerActions';
 import { createInitialGameState, createSimWorld, stepSimulation } from './simulation';
@@ -209,7 +206,7 @@ describe('First-run guidance (#49)', () => {
       editedRuleFiredAtTick: 145,
       editedRuleFireCount: 2,
     };
-    const encoded = exportSaveString(state);
+    const encoded = exportSaveString(state, state.lastSavedAt);
     expect(importSaveString(encoded)).toEqual(state);
 
     // Progressed legacy save without firstRunGuidance auto-dismisses so veterans aren't interrupted

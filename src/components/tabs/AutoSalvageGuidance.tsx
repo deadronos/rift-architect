@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Eye, Filter, Lock, ShieldCheck, X } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Filter,
+  Lock,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import {
   AUTO_SALVAGE_RARITIES,
   getAutoSalvageGuidanceContext,
@@ -174,9 +183,7 @@ export const AutoSalvageGuidance: React.FC<AutoSalvageGuidanceProps> = ({
                   className="rounded-lg border border-orange-500/50 bg-orange-950/30 p-2 text-left"
                 >
                   <div className={`text-xs font-semibold ${meta.color}`}>{row.label}</div>
-                  <div className="text-[10px] mt-0.5 font-mono text-orange-300">
-                    ALWAYS KEPT
-                  </div>
+                  <div className="text-[10px] mt-0.5 font-mono text-orange-300">ALWAYS KEPT</div>
                   <div className="text-[10px] mt-1 text-slate-400">
                     {row.bagCount} in bag
                     {context.overflowCount > 0 ? ` · ${context.overflowCount} overflow` : ''}
@@ -232,10 +239,9 @@ export const AutoSalvageGuidance: React.FC<AutoSalvageGuidanceProps> = ({
             </span>
           ) : (
             <span className="text-slate-300">
-              On your{' '}
-              <strong className="text-slate-100">{preview.totalBagItems} bag items</strong>:{' '}
-              <strong className="text-rose-300">{preview.salvageCount} would auto-salvage</strong>{' '}
-              (<strong className="text-emerald-300">+{preview.estimatedShards} Shards</strong>) ·{' '}
+              On your <strong className="text-slate-100">{preview.totalBagItems} bag items</strong>:{' '}
+              <strong className="text-rose-300">{preview.salvageCount} would auto-salvage</strong> (
+              <strong className="text-emerald-300">+{preview.estimatedShards} Shards</strong>) ·{' '}
               <strong className="text-sky-300">{preview.keptCount} would be kept</strong>
               {preview.protectedUniqueCount > 0 && (
                 <>
@@ -269,9 +275,7 @@ export const AutoSalvageGuidance: React.FC<AutoSalvageGuidanceProps> = ({
                       <span className={`truncate ${RARITY_META[item.rarity].color}`}>
                         {item.name}
                       </span>
-                      <span className="shrink-0 font-mono text-emerald-300">
-                        +{salvageValue}
-                      </span>
+                      <span className="shrink-0 font-mono text-emerald-300">+{salvageValue}</span>
                     </li>
                   ))}
                 </ul>

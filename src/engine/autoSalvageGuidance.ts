@@ -144,8 +144,7 @@ export function previewAutoSalvageRules(
     rowMap.set(rarity, {
       rarity,
       label: RARITY_META[rarity].label,
-      action:
-        rarity === 'unique' ? 'protected' : normalized[rarity] ? 'salvage' : 'keep',
+      action: rarity === 'unique' ? 'protected' : normalized[rarity] ? 'salvage' : 'keep',
       baseSalvageValue: RARITY_META[rarity].salvageValue,
       bagCount: 0,
       bagSalvageCount: 0,
