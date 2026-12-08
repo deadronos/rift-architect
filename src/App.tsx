@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FirstRunGuidanceBanner } from './components/FirstRunGuidanceBanner';
 import { OfflineProgressModal, SaveModal } from './components/Modals';
+import { SaveRecoveryDialog } from './components/SaveRecoveryDialog';
 import { PushFarmGuidance } from './components/PushFarmGuidance';
 import { TelemetryAndLog } from './components/TelemetryAndLog';
 import { lazySection, OptionalSection } from './components/OptionalSection';
@@ -285,6 +286,7 @@ export const App: React.FC = () => {
 
       {showSaveModal && <SaveModal onClose={() => setShowSaveModal(false)} />}
       <OfflineProgressModal />
+      <SaveRecoveryDialog />
     </>
   );
 };
