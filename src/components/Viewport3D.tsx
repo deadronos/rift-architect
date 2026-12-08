@@ -78,7 +78,11 @@ class ViewportErrorBoundary extends Component<
   }
 }
 
-function DungeonEnvironment({ nodes, materials }: DungeonKit) {
+function DungeonEnvironment({
+  nodes,
+  materials,
+  reducedMotion,
+}: DungeonKit & { reducedMotion: boolean }) {
   const floorRef = useRef<THREE.InstancedMesh>(null);
   const wallRef = useRef<THREE.InstancedMesh>(null);
   const pillarRef = useRef<THREE.InstancedMesh>(null);
@@ -137,7 +141,9 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
     const light = portalLight.current;
     if (light) {
       light.position.set(portalPos.x, 2.4, portalPos.z);
-      light.intensity = bossDefeated ? 16 + Math.sin(clock.getElapsedTime() * 2.8) * 2 : 2;
+      light.intensity = bossDefeated
+        ? 16 + (reducedMotion ? 0 : Math.sin(clock.getElapsedTime() * 2.8) * 2)
+        : 2;
     }
   });
 
@@ -170,7 +176,11 @@ function DungeonEnvironment({ nodes, materials }: DungeonKit) {
   );
 }
 
-function HeroMiniature({ nodes, materials }: DungeonKit) {
+function HeroMiniature({
+  nodes,
+  materials,
+  reducedMotion,
+}: DungeonKit & { reducedMotion: boolean }) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
   const heroClass = useGameStore((s) => s.gameState.heroClass);
@@ -190,15 +200,20 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
 
     if (bodyRef.current) {
       const t = clock.getElapsedTime();
-      const hop = hero.isMoving ? Math.abs(Math.sin(t * 14)) * 0.28 : Math.sin(t * 3) * 0.03;
+      const hop = reducedMotion
+        ? 0
+        : hero.isMoving
+          ? Math.abs(Math.sin(t * 14)) * 0.28
+          : Math.sin(t * 3) * 0.03;
       const sinceHit = tick - hero.lastHitTick;
-      const hit = sinceHit >= 0 && sinceHit < 3;
+      const hit = !reducedMotion && sinceHit >= 0 && sinceHit < 3;
       bodyRef.current.position.y = hop;
       bodyRef.current.scale.set(hit ? 1.18 : 1, hit ? 0.78 : 1, hit ? 1.18 : 1);
     }
 
-    // Demand mode centers the camera in one repaint.
-    const follow = frameloop === 'always' ? 0.07 : 1;
+    // Without extra easing, the camera follows the interpolated hero directly.
+    // Demand mode also centers the camera in one repaint.
+    const follow = !reducedMotion && frameloop === 'always' ? 0.07 : 1;
     camera.position.x = THREE.MathUtils.lerp(camera.position.x, ix * 0.45 + 16, follow);
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, iz * 0.45 + 16, follow);
     camera.lookAt(ix * 0.45, 0, iz * 0.45);
@@ -212,13 +227,17 @@ function HeroMiniature({ nodes, materials }: DungeonKit) {
           geometry={nodes.Hero_Base.geometry}
           material={materials.Swatch_Palette}
         />
-        <HeroAccessories key={heroClass} heroClass={heroClass} />
+        <HeroAccessories key={heroClass} heroClass={heroClass} reducedMotion={reducedMotion} />
       </group>
     </group>
   );
 }
 
-function InstancedEnemies({ nodes, materials }: DungeonKit) {
+function InstancedEnemies({
+  nodes,
+  materials,
+  reducedMotion,
+}: DungeonKit & { reducedMotion: boolean }) {
   const meleeRef = useRef<THREE.InstancedMesh>(null);
   const rangedBossRef = useRef<THREE.InstancedMesh>(null);
   const palette = materials.Swatch_Palette;
@@ -244,8 +263,8 @@ function InstancedEnemies({ nodes, materials }: DungeonKit) {
 
       const x = THREE.MathUtils.lerp(enemy.prevX, enemy.x, alpha);
       const z = THREE.MathUtils.lerp(enemy.prevZ, enemy.z, alpha);
-      const hop = Math.abs(Math.sin(t * 10 + x + z)) * (isBoss ? 0.056 : 0.14);
-      const hitFlash = tick - enemy.lastHitTick < 2;
+      const hop = reducedMotion ? 0 : Math.abs(Math.sin(t * 10 + x + z)) * (isBoss ? 0.056 : 0.14);
+      const hitFlash = !reducedMotion && tick - enemy.lastHitTick < 2;
       // Keep melee squat, elites broad-shouldered, and bosses tall with a heavy base.
       const width = isBoss ? 2.42 : isElite ? 1.62 : isMelee ? 0.92 : 0.83;
       const height = isBoss ? 2.16 : isElite ? 1.48 : isMelee ? 0.88 : 1.04;
@@ -293,31 +312,37 @@ function InstancedEnemies({ nodes, materials }: DungeonKit) {
   );
 }
 
-function DungeonScene({ onReady }: { onReady: (ready: boolean) => void }) {
+function DungeonScene({
+  onReady,
+  reducedMotion,
+}: {
+  onReady: (ready: boolean) => void;
+  reducedMotion: boolean;
+}) {
   const kit = useDungeonKit();
   useLayoutEffect(() => onReady(true), [onReady]);
   return (
     <>
-      <DungeonEnvironment {...kit} />
-      <HeroMiniature {...kit} />
-      <InstancedEnemies {...kit} />
-      <DungeonEffects />
+      <DungeonEnvironment {...kit} reducedMotion={reducedMotion} />
+      <HeroMiniature {...kit} reducedMotion={reducedMotion} />
+      <InstancedEnemies {...kit} reducedMotion={reducedMotion} />
+      <DungeonEffects reducedMotion={reducedMotion} />
     </>
   );
 }
 
-function RenderOnSync() {
+function RenderOnSync({ reducedMotion }: { reducedMotion: boolean }) {
   const frameloop = useThree((state) => state.frameloop);
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     if (frameloop !== 'demand') return;
     invalidate();
     return subscribeRenderSync(invalidate);
-  }, [frameloop, invalidate]);
+  }, [frameloop, invalidate, reducedMotion]);
   return null;
 }
 
-export const Viewport3D: React.FC = () => {
+export const Viewport3D: React.FC<{ reducedMotion: boolean }> = ({ reducedMotion }) => {
   const viewport = useRef<HTMLDivElement>(null);
   const [documentVisible, setDocumentVisible] = useState(() => !document.hidden);
   const [inView, setInView] = useState(true);
@@ -394,14 +419,18 @@ export const Viewport3D: React.FC = () => {
               );
             }}
           >
-            <RenderOnSync />
+            <RenderOnSync reducedMotion={reducedMotion} />
             <color attach="background" args={['#090b10']} />
             <ambientLight intensity={0.52} color="#ded9ef" />
             <directionalLight position={[7, 15, 11]} intensity={1.75} color="#fff1df" />
             <directionalLight position={[-10, 7, -6]} intensity={0.48} color="#bacbff" />
             <Suspense fallback={null}>
-              <DungeonScene onReady={setSceneReady} />
-              <CombatFeedback overlay={combatOverlay} ecoMode={ecoMode} />
+              <DungeonScene onReady={setSceneReady} reducedMotion={reducedMotion} />
+              <CombatFeedback
+                overlay={combatOverlay}
+                ecoMode={ecoMode}
+                reducedMotion={reducedMotion}
+              />
             </Suspense>
           </Canvas>
           <canvas

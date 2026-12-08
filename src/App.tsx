@@ -24,6 +24,7 @@ import { ViewportShell } from './components/ViewportShell';
 import { GearTab } from './components/tabs/GearTab';
 import { getAutoSalvagePromptReason } from './engine/autoSalvageGuidance';
 import { HERO_CLASSES } from './engine/data';
+import { useReducedMotion, type MotionPreference } from './hooks/useReducedMotion';
 import { startSimulationLoop, useGameStore } from './store/gameStore';
 
 type TabId = 'gear' | 'gambits' | 'filter' | 'rift' | 'paragon';
@@ -90,6 +91,7 @@ export const App: React.FC = () => {
     focusTab(TABS[next]!.id);
   }
   const [showSaveModal, setShowSaveModal] = useState(false);
+  const { motionPreference, reducedMotion, setMotionPreference } = useReducedMotion();
 
   const gameState = useGameStore((s) => s.gameState);
   const saveOwnership = useGameStore((s) => s.saveOwnership);
@@ -135,8 +137,23 @@ export const App: React.FC = () => {
             </div>
           </div>
 
+          <label className="ml-auto shrink-0 flex items-center gap-1 text-[11px] text-slate-300">
+            <span>Motion</span>
+            <select
+              aria-label="Reduce motion"
+              title="Reduce motion"
+              value={motionPreference}
+              onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
+              className="bg-slate-950 border border-slate-700 rounded-md px-1 py-1 text-xs cursor-pointer"
+            >
+              <option value="system">System</option>
+              <option value="reduced">Reduced</option>
+              <option value="full">Full</option>
+            </select>
+          </label>
+
           {/* Currencies & Save Button */}
-          <div className="flex items-center gap-1.5 sm:gap-3 ml-auto shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 ml-auto lg:ml-0 shrink-0">
             <div className="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-mono">
               <div
                 title="Salvage Shards — Used for Loot Filter tiers and Crafting Bench"
@@ -212,7 +229,7 @@ export const App: React.FC = () => {
           <section className="w-full lg:w-[38%] xl:w-[39%] shrink-0 h-[230px] sm:h-[255px] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-800/90 flex flex-col min-h-0">
             <ViewportShell>
               <OptionalSection label="3D dungeon" loading={<ViewportLoading />}>
-                <Viewport3D />
+                <Viewport3D reducedMotion={reducedMotion} />
               </OptionalSection>
             </ViewportShell>
             <div className="hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0">

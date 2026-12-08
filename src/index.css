@@ -27,3 +27,10 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #3d4b66;
 }
+
+/* Unlayered so the preference overrides Tailwind utilities, including pulses and HUD widths. */
+:root[data-reduced-motion='true'] :where(*, *::before, *::after) {
+  animation: none;
+  transition: none;
+  scroll-behavior: auto;
+}

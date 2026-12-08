@@ -36,6 +36,8 @@ See the [engine module map](docs/engine-map.md) for the tick order and module bo
 
 ## Performance profiling
 
+**Motion:** Use the header's Motion menu to follow your device setting (System) or choose Reduced or Full. Reduced motion keeps the HUD still, replaces decorative 3D motion with static cues, and fades damage numbers in place. It does not change gameplay speed or Eco Mode.
+
 See the [startup and rendering profile](docs/performance-profiling.md) for the production-build probe, device measurements, and budgets.
 
 ## Deploying
