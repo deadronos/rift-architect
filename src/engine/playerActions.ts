@@ -389,7 +389,8 @@ function bindPlayerActions(simRuntime: ActionRuntime, rng: () => number): Player
       ) {
         s.salvageShards -= LOOT_FILTER_UNLOCK_COSTS.tier3;
         s.lootFilter.tier3Unlocked = true;
-        s.lootFilter.tier3AutoEquipEnabled = true;
+        s.lootFilter.tier3AutoEquipEnabled = s.lootFilter.tier3AutoEquipOnUnlock !== false;
+        delete s.lootFilter.tier3AutoEquipOnUnlock;
         pushLog(s, 'system', 'Unlocked Loot Filter Tier 3: Weighted Auto-Equip!');
       } else {
         return;

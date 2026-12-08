@@ -1,3 +1,4 @@
+import { applyBuildCode, type BuildResult } from './buildCodes';
 import { TICK_MS } from './data';
 import { importSaveString } from './persistence';
 import { nextRandom } from './random';
@@ -25,7 +26,8 @@ const MIN_OFFLINE_MS = 30_000;
 
 export type SavedMutation =
   | { type: 'action'; mutationId: number; action: PlayerAction }
-  | { type: 'replace'; mutationId: number; encoded?: string };
+  | { type: 'replace'; mutationId: number; encoded?: string }
+  | { type: 'build'; mutationId: number; encoded: string; expectedCost: number };
 
 export type SimulationCommand =
   | {
@@ -54,9 +56,12 @@ export type ImportResult =
   | { type: 'import-result'; requestId: number; ok: true }
   | { type: 'import-result'; requestId: number; ok: false; error: string };
 
+type BuildImportResult = { type: 'build-result'; requestId: number } & BuildResult;
+
 export type SimulationEvent =
   | Checkpoint
   | ImportResult
+  | BuildImportResult
   | { type: 'render'; reason: 'tick' | 'sync'; frame: RenderFrame }
   | { type: 'offline-progress'; report: OfflineReport }
   | { type: 'export-result'; requestId: number; state: GameState; savedAt: number };
@@ -180,6 +185,7 @@ export function createSimulationDriver(
         }
         break;
       case 'action':
+      case 'build':
       case 'replace': {
         const {
           world,
@@ -214,12 +220,20 @@ export function createSimulationDriver(
     }
   }
 
-  function applyMutation(mutation: SavedMutation): ImportResult | undefined {
+  function applyMutation(mutation: SavedMutation): ImportResult | BuildImportResult | undefined {
     if (!runtime || mutation.mutationId <= appliedMutationId) return;
     appliedMutationId = mutation.mutationId;
     if (mutation.type === 'action') {
       runtime.applyAction(mutation.action);
       return;
+    }
+
+    if (mutation.type === 'build') {
+      return {
+        type: 'build-result',
+        requestId: mutation.mutationId,
+        ...applyBuildCode(runtime.state, mutation.encoded, mutation.expectedCost),
+      };
     }
 
     try {
@@ -252,12 +266,12 @@ export function createSimulationDriver(
       queuedCommands.length = 0;
       appliedMutationId = command.appliedMutationId ?? 0;
       runtime = initRuntime(command.state);
-      const importResults: ImportResult[] = [];
+      const importResults: Array<ImportResult | BuildImportResult> = [];
       for (const mutation of command.pendingMutations ?? []) {
         const result = applyMutation(mutation);
         if (result) importResults.push(result);
       }
-      const replaced = importResults.some((result) => result.ok);
+      const replaced = importResults.some((result) => result.type === 'import-result' && result.ok);
       const report =
         replaced || runtime.state.paused
           ? null

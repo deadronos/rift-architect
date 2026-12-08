@@ -66,3 +66,10 @@ On macOS, Blender’s executable is typically at `/Applications/Blender.app/Cont
 ## License
 
 MIT © 2026 deadronos — see [LICENSE](./LICENSE).
+
+### Share builds without sharing your run
+
+Open **Save → Share build codes**. Generate a short code to share Gambits, loot filter settings and
+Paragon picks. Codes never include your gear, progress, currencies or unlocked loot tiers. Review a
+pasted code before applying: it replaces your Gambit and filter rules and purchases any missing
+Paragon picks using your own unspent points. Applying a code never removes a purchased rank.

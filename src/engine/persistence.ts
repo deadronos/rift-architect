@@ -1,4 +1,5 @@
 import { unzlibSync, zlibSync } from 'fflate';
+import { MAX_BUILD_CODE_CHARS } from './buildCodes';
 import {
   GAMBIT_CONDITIONS,
   HERO_CLASSES,
@@ -428,6 +429,7 @@ function isSavedMutation(value: unknown): value is SavedMutation {
     type?: unknown;
     action?: unknown;
     encoded?: unknown;
+    expectedCost?: unknown;
   };
   if (
     typeof entry.mutationId !== 'number' ||
@@ -436,10 +438,18 @@ function isSavedMutation(value: unknown): value is SavedMutation {
   ) {
     return false;
   }
-  return entry.type === 'action'
-    ? Array.isArray(entry.action) && typeof entry.action[0] === 'string'
-    : entry.type === 'replace' &&
-        (entry.encoded === undefined || typeof entry.encoded === 'string');
+  if (entry.type === 'action')
+    return Array.isArray(entry.action) && typeof entry.action[0] === 'string';
+  if (entry.type === 'replace')
+    return entry.encoded === undefined || typeof entry.encoded === 'string';
+  return (
+    entry.type === 'build' &&
+    typeof entry.encoded === 'string' &&
+    entry.encoded.length <= MAX_BUILD_CODE_CHARS &&
+    typeof entry.expectedCost === 'number' &&
+    Number.isSafeInteger(entry.expectedCost) &&
+    entry.expectedCost >= 0
+  );
 }
 
 function decodeStoredSave(encoded: string): LoadedSave | null {

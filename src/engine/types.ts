@@ -117,6 +117,7 @@ export interface LootFilterConfig {
   };
   tier2Rules: StatFilterRule[];
   tier3AutoEquipEnabled: boolean;
+  tier3AutoEquipOnUnlock?: boolean;
   weights: AutoEquipWeights;
 }
 

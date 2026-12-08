@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { reviewBuildCode, type BuildResult } from '../engine/buildCodes';
 import { TICK_MS } from '../engine/data';
 import {
   exportSaveString,
@@ -87,6 +88,7 @@ export interface GameStore extends PlayerActions {
   retrySaveOwnership: () => Promise<void>;
   getExportString: () => Promise<string>;
   importSave: (encoded: string) => Promise<SaveImportResult>;
+  importBuild: (encoded: string, expectedCost: number) => Promise<BuildResult>;
   hardReset: () => Promise<SaveImportResult>;
 }
 
@@ -97,7 +99,8 @@ interface SimulationConnection {
 
 type SaveRequest =
   | { type: 'export'; resolve(value: string): void; reject(error: Error): void }
-  | { type: 'replace'; resolve(result: SaveImportResult): void };
+  | { type: 'replace'; resolve(result: SaveImportResult): void }
+  | { type: 'build'; resolve(result: BuildResult): void };
 
 let connection: SimulationConnection | undefined;
 let ownership: SaveOwnershipController | undefined;
@@ -225,6 +228,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
   importSave: (encoded) => replaceSave(encoded),
+  importBuild: (encoded, expectedCost) => {
+    const active = connection;
+    if (!active || !ownership?.isActiveWriter()) {
+      return Promise.resolve({ ok: false, error: 'Only the active save tab can apply a build.' });
+    }
+    const review = reviewBuildCode(get().gameState, encoded);
+    if (!review.ok) return Promise.resolve(review);
+    if (expectedCost !== review.cost) {
+      return Promise.resolve({
+        ok: false,
+        error: 'Your Paragon ranks or points changed. Review the build again.',
+      });
+    }
+    return new Promise((resolve) => {
+      const requestId = nextRequestId++;
+      saveRequests.set(requestId, { type: 'build', resolve });
+      sendMutation(active, { type: 'build', mutationId: requestId, encoded, expectedCost });
+    });
+  },
   hardReset: () => replaceSave(),
 }));
 
@@ -286,6 +308,12 @@ function receive(event: SimulationEvent) {
           request.reject(error instanceof Error ? error : new Error('Save export failed.'));
         }
       }
+      break;
+    }
+    case 'build-result': {
+      const request = saveRequests.get(event.requestId);
+      saveRequests.delete(event.requestId);
+      if (request?.type === 'build') request.resolve(event);
       break;
     }
     case 'import-result': {
