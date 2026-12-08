@@ -1,4 +1,5 @@
 import { PRESTIGE_UNLOCK_FLOOR } from '../data';
+import { createDefaultFirstRunGuidance } from '../firstRunGuidance';
 import { generateItem } from '../loot';
 import { computeParagonYield, xpRequiredForLevel } from '../stats';
 import type { GameState, HeroClassId, ParagonNodeId } from '../types';
@@ -129,6 +130,7 @@ export function createInitialGameState(): GameState {
     totalKills: 0,
     totalDeaths: 0,
     totalItemsSalvaged: 0,
+    firstRunGuidance: createDefaultFirstRunGuidance(),
   };
 }
 

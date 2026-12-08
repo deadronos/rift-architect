@@ -1,4 +1,5 @@
 import { SKILLS } from '../data';
+import { recordGambitFiredForGuidance } from '../firstRunGuidance';
 import { HERO_RADIUS, sweepMove } from '../navigation';
 import { getEquippedUniqueEffects } from '../stats';
 import type { EnemyEntity, GameState, SkillId } from '../types';
@@ -227,6 +228,7 @@ export function runGambits(
       const fired = executeSkill(slot.skillId, state, world, nearest, rng);
       if (fired) {
         slot.lastTriggeredTick = state.tick;
+        recordGambitFiredForGuidance(state, slot);
         break; // Execute highest-priority ready gambit this tick
       }
     }

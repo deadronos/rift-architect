@@ -1,18 +1,21 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Cpu, Plus, Trash2, Zap } from 'lucide-react';
 import { GAMBIT_CONDITIONS, SKILLS } from '../../engine/data';
+import { getFirstRunGuidanceSnapshot } from '../../engine/firstRunGuidance';
 import { getMaxGambitSlots } from '../../engine/stats';
 import { GambitConditionId, SkillId } from '../../engine/types';
 import { useGameStore } from '../../store/gameStore';
 
 export const GambitsTab: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
+  const hud = useGameStore((s) => s.hud);
   const addGambitSlot = useGameStore((s) => s.addGambitSlot);
   const updateGambit = useGameStore((s) => s.updateGambit);
   const moveGambit = useGameStore((s) => s.moveGambit);
   const removeGambit = useGameStore((s) => s.removeGambit);
 
   const maxSlots = getMaxGambitSlots(gameState);
+  const guidance = getFirstRunGuidanceSnapshot(gameState, hud);
 
   return (
     <div className="h-full flex flex-col gap-4 overflow-y-auto pr-1">
@@ -35,6 +38,12 @@ export const GambitsTab: React.FC = () => {
           {gameState.gambits.map((slot, index) => {
             const skill = SKILLS[slot.skillId];
             const recentlyFired = gameState.tick - slot.lastTriggeredTick <= 12;
+            const isEditedRule = guidance.visible && guidance.editedGambit?.id === slot.id;
+            const showSuggestedTip =
+              guidance.step === 'inspect_gambit' &&
+              slot.id === 'gambit_2' &&
+              slot.skillId === 'whirlwind' &&
+              slot.conditionId === 'enemies_melee_3';
             return (
               <div
                 key={slot.id}
@@ -126,6 +135,19 @@ export const GambitsTab: React.FC = () => {
 
                   {/* Live status & Delete */}
                   <div className="flex items-center gap-2 ml-auto">
+                    {isEditedRule && guidance.editedGambit && (
+                      <span
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+                          guidance.editedGambit.firedSinceEdit
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                            : 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                        }`}
+                      >
+                        {guidance.editedGambit.firedSinceEdit
+                          ? `Edited · Fired ${guidance.editedGambit.fireCount}×`
+                          : 'Edited · Watching'}
+                      </span>
+                    )}
                     {recentlyFired && (
                       <span className="text-[10px] font-mono text-amber-300 flex items-center gap-0.5 animate-pulse">
                         <Zap className="w-3 h-3" /> FIRED
@@ -143,6 +165,12 @@ export const GambitsTab: React.FC = () => {
                 </div>
 
                 <div className="mt-2 pl-9 text-[11px] text-slate-400">{skill.description}</div>
+                {showSuggestedTip && (
+                  <div className="mt-1 pl-9 text-[11px] text-amber-300/90">
+                    Tip: Set Condition to &ldquo;≥ 1 enemy in melee range&rdquo; so Whirlwind also
+                    triggers against bosses.
+                  </div>
+                )}
               </div>
             );
           })}
