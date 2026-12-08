@@ -426,7 +426,9 @@ export function startSimulationLoop(): () => void {
   let stopped = false;
 
   const unsubscribeOwnership = controller.subscribe((status) => {
-    useGameStore.setState({ saveOwnership: status });
+    useGameStore.setState(
+      status.canWrite ? { saveOwnership: status } : { saveOwnership: status, saveRecovery: null },
+    );
   });
   useGameStore.setState({ saveOwnership: controller.getStatus() });
 
@@ -452,6 +454,7 @@ export function startSimulationLoop(): () => void {
   document.addEventListener('visibilitychange', syncVisibility);
 
   return () => {
+    if (stopped) return;
     stopped = true;
     document.removeEventListener('visibilitychange', syncVisibility);
     window.removeEventListener('pagehide', handlePageHide);
@@ -468,6 +471,9 @@ export function startSimulationLoop(): () => void {
     cancelSaveRequests();
     unsubscribeOwnership();
     controller.release();
-    if (ownership === controller) ownership = undefined;
+    if (ownership === controller) {
+      ownership = undefined;
+      useGameStore.setState({ saveRecovery: null });
+    }
   };
 }
