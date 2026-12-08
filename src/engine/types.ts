@@ -202,8 +202,11 @@ export interface EnemyEntity {
   telegraphCooldown: number;
 }
 
+export type DeathDamageKind = 'melee' | 'projectile' | 'area' | 'unknown';
+
 export interface ProjectileEntity {
   id: string;
+  sourceName?: string;
   fromHero: boolean;
   x: number;
   z: number;
@@ -219,6 +222,7 @@ export interface ProjectileEntity {
 
 export interface AoETelegraph {
   id: string;
+  sourceName?: string;
   fromHero: boolean;
   x: number;
   z: number;
@@ -320,6 +324,33 @@ export interface FirstRunGuidanceState {
   editedRuleFireCount: number;
 }
 
+export interface DeathDamageSource {
+  name: string;
+  kind: DeathDamageKind;
+  damage: number;
+}
+
+export type HealWindowOutcome = 'fired' | 'cooldown' | 'higher_priority';
+
+export interface DeathHealWindow {
+  ticksBeforeDeath: number;
+  hp: number;
+  maxHp: number;
+  outcome: HealWindowOutcome;
+}
+
+export interface DeathRecap {
+  floor: number;
+  streak: number;
+  activeRiftMods: RiftModifierId[];
+  finalHit: DeathDamageSource;
+  topDamage: DeathDamageSource;
+  healRuleEnabled: boolean;
+  healTriggerCount: number;
+  healFireCount: number;
+  healWindows: DeathHealWindow[];
+}
+
 export interface GameState {
   tick: number;
   season: number;
@@ -358,6 +389,7 @@ export interface GameState {
   lastSavedAt: number;
   totalKills: number;
   totalDeaths: number;
+  lastDeath: DeathRecap | null;
   totalItemsSalvaged: number;
   firstRunGuidance: FirstRunGuidanceState;
 }

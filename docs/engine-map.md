@@ -20,6 +20,9 @@ point. Damage can request a respawn; encounter code does not import damage.
 A lethal hit replaces the world in-place, and the calling hazard phase returns
 early so later phases don't run against the replacement in the same tick.
 Keep injected RNG calls and event order intact when moving logic between phases.
+`deathRecap.ts` keeps worker-only rolling damage and potion-condition samples keyed
+to the current hero. A lethal hit captures the most recent recap before respawn
+clears the streak and modifiers; only that recap enters the save and UI checkpoint.
 
 The worker scheduler and messages stay in `simulationDriver.ts` and
 `simulation.worker.ts`; render projections stay in `simulationPresentation.ts`.

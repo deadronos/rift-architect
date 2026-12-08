@@ -1,3 +1,4 @@
+import { recordHealWindow } from '../deathRecap';
 import { SKILLS } from '../data';
 import { recordGambitFiredForGuidance } from '../firstRunGuidance';
 import { HERO_RADIUS, sweepMove } from '../navigation';
@@ -221,16 +222,35 @@ export function runGambits(
   rng: () => number,
 ): void {
   const { hero } = world;
+  // Sample the potion condition even if cooldown or a higher-priority action blocks it.
+  const potionConditionMet = state.gambits.some(
+    (slot) =>
+      slot.enabled &&
+      slot.skillId === 'health_potion' &&
+      evaluateCondition(slot.conditionId, world, nearest),
+  );
+  const preHealHp = hero.hp;
+  const onCooldown = hero.skillCooldowns.health_potion > 0;
+  let potionFired = false;
   for (const slot of state.gambits) {
     if (!slot.enabled) continue;
     if ((hero.skillCooldowns[slot.skillId] ?? 0) > 0) continue;
     if (evaluateCondition(slot.conditionId, world, nearest)) {
       const fired = executeSkill(slot.skillId, state, world, nearest, rng);
       if (fired) {
+        potionFired = slot.skillId === 'health_potion';
         slot.lastTriggeredTick = state.tick;
         recordGambitFiredForGuidance(state, slot);
         break; // Execute highest-priority ready gambit this tick
       }
     }
+  }
+  if (potionConditionMet) {
+    recordHealWindow(
+      hero,
+      state.tick,
+      preHealHp,
+      potionFired ? 'fired' : onCooldown ? 'cooldown' : 'higher_priority',
+    );
   }
 }

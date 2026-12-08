@@ -1,5 +1,6 @@
 import { unzlibSync, zlibSync } from 'fflate';
 import { RIFT_MODIFIERS, UNIQUE_CLAIM_OVERFLOW_CAPACITY } from './data';
+import { hydrateLastDeath } from './deathRecap';
 import { hydrateFirstRunGuidance } from './firstRunGuidance';
 import { isClearedFloor } from './floorProgress';
 import { hasValidTier2RuleOptions } from './loot';
@@ -236,6 +237,7 @@ function hydrateSave(state: Partial<GameState>): GameState {
   hydrated.autoSalvageGuidanceDismissed = Boolean(state.autoSalvageGuidanceDismissed);
   hydrated.floorMode =
     state.floorMode === 'farm' && isClearedFloor(hydrated, hydrated.floor) ? 'farm' : 'push';
+  hydrated.lastDeath = hydrateLastDeath(state.lastDeath);
   hydrated.firstRunGuidance = hydrateFirstRunGuidance(hydrated, state.firstRunGuidance);
   hydrated.pushFarmGuidance = {
     dismissedFirstUnlock: Boolean(state.pushFarmGuidance?.dismissedFirstUnlock),

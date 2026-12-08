@@ -132,6 +132,7 @@ export function createInitialGameState(): GameState {
     lastSavedAt: Date.now(),
     totalKills: 0,
     totalDeaths: 0,
+    lastDeath: null,
     totalItemsSalvaged: 0,
     firstRunGuidance: createDefaultFirstRunGuidance(),
   };
